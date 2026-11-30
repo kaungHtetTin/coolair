@@ -314,5 +314,8 @@
     "Cashier signature":  "ငွေကိုင် လက်မှတ်",
     "Digital signature (optional)":  "ဒစ်ဂျစ်တယ် လက်မှတ်ပုံ (မဖြည့်လည်းရ)",
     "Technician signature":  "နည်းပညာဝန်ထမ်း လက်မှတ်",
-    "Digital signature":  "ဒစ်ဂျစ်တယ် လက်မှတ်ပုံ"
+    "Digital signature":  "ဒစ်ဂျစ်တယ် လက်မှတ်ပုံ",
+
+    "Remember me for 30 days":  "ရက် ၃၀ အထိ အကောင့်ဝင်ထားရန်",
+    "remembered_sign_in":  "မှတ်ထားသော အကောင့်ဖြင့် ဝင်ရောက်ခဲ့သည်"
 }

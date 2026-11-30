@@ -54,6 +54,7 @@ final class ApiController
                 $_SESSION['user_id']=$user['id'];
             }
             session_regenerate_id(true); unset($_SESSION['_token']);
+            \App\Services\RememberLogin::login((int)$_SESSION['user_id'],filter_var($data['remember']??false,FILTER_VALIDATE_BOOL));
             if ($action==='login') B::audit('signed_in','session',null);
             return ['user'=>B::user(),'csrf'=>Csrf::token()];
         }
@@ -112,12 +113,12 @@ final class ApiController
         }
         if ($action==='reports') return $this->reports($data,$u);
         $this->post();
-        if ($action==='logout') { B::audit('signed_out','session',null); $_SESSION=[]; session_regenerate_id(true); return ['ok'=>true]; }
+        if ($action==='logout') { B::audit('signed_out','session',null); \App\Services\RememberLogin::forgetCurrent(); $_SESSION=[]; session_regenerate_id(true); return ['ok'=>true]; }
         if ($action==='password') {
             $old=B::text($data,'current_password',true,200); $new=B::text($data,'password',true,200);
             if (!password_verify($old,DB::fetchValue('SELECT password FROM users WHERE id=?',[$u['id']]))) B::fail('Current password is incorrect.');
             if (strlen($new)<10) B::fail('New password must contain at least 10 characters.');
-            DB::update('users',$u['id'],['password'=>password_hash($new,PASSWORD_DEFAULT)]); B::audit('password_changed','user',$u['id']); return ['ok'=>true];
+            DB::update('users',$u['id'],['password'=>password_hash($new,PASSWORD_DEFAULT)]); \App\Services\RememberLogin::revokeUser($u['id']); B::audit('password_changed','user',$u['id']); return ['ok'=>true];
         }
         if ($action==='save-document') return B::saveDocument($data);
         if ($action==='document-action') return B::documentAction($data);
@@ -250,6 +251,7 @@ final class ApiController
             if ($password!=='') { if (strlen($password)<10) B::fail('Passwords require at least 10 characters.'); $row['password']=password_hash($password,PASSWORD_DEFAULT); }
             if (array_key_exists('signature_image',$data)) $row['signature_image']=\App\Services\UserSignature::normalize($data['signature_image']);
             if ($id) DB::update('users',$id,$row); else $id=DB::insert('users',$row);
+            if ($old && (isset($row['password']) || !$row['active'] || $old['role']!==$role)) \App\Services\RememberLogin::revokeUser($id);
             B::audit($old?'updated':'created','user',$id,['before'=>$old?array_intersect_key($old,$row):null,'after'=>$row,'signature_changed'=>array_key_exists('signature_image',$row)]); return ['id'=>$id];
         });
         if ($action==='save-settings') return DB::transaction(function () use ($data) {

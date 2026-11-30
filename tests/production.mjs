@@ -24,6 +24,10 @@ try{
  assert.equal(session.headers['strict-transport-security'],'max-age=31536000');
  const setup=await http('/api/setup',{...secure,Cookie:cookies[0].split(';')[0],'X-CSRF-Token':state.csrf},{username:'forbidden',password:'NoPublicSetup123!',name:'Forbidden'});
  assert.equal(setup.status,403,setup.body);assert.equal(JSON.parse(setup.body).error_source,'Public setup is disabled. Contact the office administrator.');
+ const rememberedLogin=await http('/api/login',{...secure,Cookie:cookies[0].split(';')[0],'X-CSRF-Token':state.csrf},{username:'deploy-test',password:'TestProduction123!',remember:true});
+ assert.equal(rememberedLogin.status,200,rememberedLogin.body);
+ const rememberCookie=rememberedLogin.headers['set-cookie']?.find(cookie=>cookie.includes('_remember_')&&!/max-age=0\b/i.test(cookie));
+ assert(rememberCookie&&/secure/i.test(rememberCookie)&&/httponly/i.test(rememberCookie)&&/samesite=lax/i.test(rememberCookie),'Production remember cookie is secure, HttpOnly and SameSite');
  const host=await http('/office',{...secure,Host:'untrusted.example'});assert.equal(host.status,308);assert.equal(host.headers.location,'https://coolair.k2studioapp.com/office');
  console.log('Passed production profile: readiness checks, private administrator creation, HTTPS/canonical redirects, trusted proxy handling, secure session/HSTS and disabled public setup.');
 }finally{server.kill();}

@@ -59,6 +59,8 @@ Growing-list form fields support typing to search and loading additional results
 
 ## Account roles
 
+The login form offers **Remember me for 30 days**. This restores the account after closing the browser using an HttpOnly cookie and a hashed, rotating token. Signing out revokes the current remembered login. Password changes, account disabling, and role changes revoke that account's remembered logins. Leaving the option unchecked uses a browser-session login.
+
 - **Superadmin** has full access, including products, services, pricing, and all account roles.
 - **Office Staff** has office operations, customer/job management, documents, collections, finance, reports, and settings. Products and services are read-only. Document prices and discounts cannot be overridden; configured prices and saved source-document prices are used. Office Staff may create and manage Technician accounts, but cannot modify office accounts or assign elevated roles.
 - **Technician** retains the former Staff permissions: their created/assigned jobs, permitted documents, shared customer lookup, creator-owned customer editing, and their own activity. Finance and management remain unavailable.
