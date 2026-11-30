@@ -47,7 +47,7 @@ final class DeploymentCheck
                 $applied=$pdo->query('SELECT migration FROM migrations')->fetchAll(\PDO::FETCH_COLUMN);
                 $pending=array_diff(array_map('basename',glob(BASE_PATH.'/migrations/*.php')),$applied);
                 $add(!$pending,'All database migrations applied');
-                $add((int)$pdo->query("SELECT COUNT(*) FROM users WHERE role='office' AND active=1")->fetchColumn()>0,'An active office administrator exists');
+                $add((int)$pdo->query("SELECT COUNT(*) FROM users WHERE role='superadmin' AND active=1")->fetchColumn()>0,'An active office administrator exists');
                 $add((int)$pdo->query('SELECT COUNT(*) FROM catalog')->fetchColumn()>0 && (int)$pdo->query('SELECT COUNT(*) FROM service_rates')->fetchColumn()>0,'Catalog and service pricing initialized');
             } catch (\Throwable) {$add(false,'Database schema ready (run migrations before checking)');}
         }

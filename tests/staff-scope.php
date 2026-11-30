@@ -7,9 +7,9 @@ use App\Services\Business as B;
 foreach (glob(BASE_PATH.'/migrations/*.php') as $file) foreach ((require $file)['up'] as $sql) DB::connection()->exec($sql);
 function scopeCheck(bool $condition,string $message): void { if (!$condition) throw new RuntimeException($message); }
 function scopeDenied(callable $call): void { try{$call();}catch(RuntimeException $e){scopeCheck($e->getCode()===403,'Expected a permission denial.');return;}throw new RuntimeException('Unrelated record was accessible.'); }
-$office=DB::insert('users',['name'=>'Office','username'=>'office','password'=>'private','role'=>'office']);
-$a=DB::insert('users',['name'=>'Staff A','username'=>'staff-a','password'=>'private','role'=>'staff']);
-$b=DB::insert('users',['name'=>'Staff B','username'=>'staff-b','password'=>'private','role'=>'staff']);
+$office=DB::insert('users',['name'=>'Office','username'=>'office','password'=>'private','role'=>'superadmin']);
+$a=DB::insert('users',['name'=>'Staff A','username'=>'staff-a','password'=>'private','role'=>'technician']);
+$b=DB::insert('users',['name'=>'Staff B','username'=>'staff-b','password'=>'private','role'=>'technician']);
 $customer=DB::insert('customers',['name'=>'Shared read-only customer','created_by'=>$b]);
 $jobA=DB::insert('jobs',['customer_id'=>$customer,'title'=>'A job','assigned_to'=>$a,'created_by'=>$a]);
 $jobB=DB::insert('jobs',['customer_id'=>$customer,'title'=>'B job','assigned_to'=>$b,'created_by'=>$b]);

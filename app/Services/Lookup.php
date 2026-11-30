@@ -11,7 +11,7 @@ final class Lookup
         $query=Business::text($data,'q',false,150);
         $selected=Business::text($data,'id',false,150);
         $where=[];$params=[];$value='r.id';$activeOnly=(string)($data['active_only']??'1')!=='0';
-        $staff=$user['role']!=='office';$uid=(int)$user['id'];
+        $staff=!Business::isOffice($user);$uid=(int)$user['id'];
         switch ($resource) {
             case 'customers':
                 $from='customers r';$columns='r.*';$search="r.name||' '||r.phone||' '||r.address";$order='r.name,r.id';
@@ -67,15 +67,15 @@ final class Lookup
                 case 'customers': $description=self::join([$record['phone'],$record['address']]); break;
                 case 'jobs': $label='JOB-'.str_pad((string)$record['id'],6,'0',STR_PAD_LEFT).' · '.$record['title'];$description=self::join([$record['customer_name'],$record['customer_phone'],$record['address']]);$disabled=$activeOnly && $record['status']==='cancelled';break;
                 case 'catalog':
-                    $description=self::join([$record['specification'],$record['unit'],number_format($record['price']).' '.__('MMK')]);$disabled=!$record['active'];
+                    $description=$record['kind']==='service'?'':self::join([$record['specification'],$record['unit'],number_format($record['price']).' '.__('MMK')]);$disabled=!$record['active'];
                     // Selection includes exactly the item's rates; no full-matrix dependency is needed.
                     if ($record['kind']==='service') $record['service_rates']=DB::fetchAll('SELECT * FROM service_rates WHERE catalog_id=?',[$record['id']]);
                     break;
-                case 'users': $description=self::join([$record['username'],__($record['role'])]);$disabled=$activeOnly && !$record['active'];break;
+                case 'users': $description=self::join([$record['username'],__(['superadmin'=>'Superadmin','technician'=>'Technician','office_staff'=>'Office Staff'][$record['role']])]);$disabled=$activeOnly && !$record['active'];break;
                 case 'invoices': $label=$record['number'];$description=__('Balance:').' '.number_format($record['balance']).' '.__('MMK').' · '.$record['date'];$disabled=$record['balance']<=0;break;
             }
             $selectedLabel=$label;
-            if ($resource==='catalog' && $record['specification']!=='') $selectedLabel.=' · '.$record['specification'];
+            if ($resource==='catalog' && $record['kind']!=='service' && $record['specification']!=='') $selectedLabel.=' · '.$record['specification'];
             if ($resource==='customers' && $record['phone']!=='') $selectedLabel.=' · '.$record['phone'];
             if ($resource==='jobs') $selectedLabel.=' · '.$record['customer_name'];
             $rows[]=['value'=>(string)($value==='r.name'?$record['name']:$record['id']),'label'=>$label,'description'=>$description,'selectedLabel'=>$selectedLabel,'disabled'=>(bool)$disabled,'record'=>$record];

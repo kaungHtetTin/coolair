@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+putenv('SEED_SUPERADMIN=false');
 $dir=__DIR__.'/artifacts'; if (!is_dir($dir)) mkdir($dir,0770,true);
 $path=$dir.'/concurrency-'.bin2hex(random_bytes(6)).'.sqlite';
 putenv('DB_PATH='.$path);
@@ -8,7 +9,7 @@ use Mini\Database as DB;
 use App\Services\Business as B;
 foreach (glob(BASE_PATH.'/migrations/*.php') as $file) foreach ((require $file)['up'] as $sql) DB::connection()->exec($sql);
 require BASE_PATH.'/database/seed.php';
-$uid=DB::insert('users',['name'=>'Office','username'=>'office','password'=>'unused','role'=>'office']);
+$uid=DB::insert('users',['name'=>'Office','username'=>'office','password'=>'unused','role'=>'superadmin']);
 $_SESSION=['user_id'=>$uid];
 $customer=DB::insert('customers',['name'=>'Customer','created_by'=>$uid]);
 $job=DB::insert('jobs',['customer_id'=>$customer,'title'=>'Race test','assigned_to'=>$uid,'created_by'=>$uid]);

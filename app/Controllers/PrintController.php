@@ -14,6 +14,7 @@ final class PrintController
             $record=$kind==='document'?B::document($id):B::payment($id);
             $company=$kind==='document'?$record['company']:B::settings();
             $job=B::job($record['job_id']);
+            $signatures=$kind==='document'?\App\Services\UserSignature::forInvoice($job):[];
             $isPdf=($_GET['format']??'')==='pdf';
             ob_start(); require BASE_PATH.'/app/Views/print.php'; $html=ob_get_clean();
             if ($isPdf) {
@@ -22,11 +23,13 @@ final class PrintController
                 $fontData=(new \Mpdf\Config\FontVariables())->getDefaults()['fontdata'];
                 $fontDirs=(new \Mpdf\Config\ConfigVariables())->getDefaults()['fontDir'];
                 $fontData['notomyanmar']=['R'=>'Tharlon-Regular.ttf','useOTL'=>0xFF];
-                $mpdf=new \Mpdf\Mpdf(['tempDir'=>$tmp,'format'=>'A4','fontDir'=>array_merge($fontDirs,[BASE_PATH.'/resources/fonts']),'fontdata'=>$fontData,'default_font'=>'notomyanmar','margin_top'=>43,'margin_bottom'=>24,'margin_left'=>12,'margin_right'=>12,'margin_footer'=>21]);
+                $mpdf=new \Mpdf\Mpdf(['tempDir'=>$tmp,'format'=>'A4','fontDir'=>array_merge($fontDirs,[BASE_PATH.'/resources/fonts']),'fontdata'=>$fontData,'default_font'=>'notomyanmar','margin_top'=>$topMargin,'margin_bottom'=>$bottomMargin,'margin_left'=>12,'margin_right'=>12,'margin_footer'=>$branded?21:10]);
                 // The supplied artwork already contains its faint watermark and contact footer.
-                $mpdf->SetWatermarkImage(BASE_PATH.'/public/branding/letterhead.jpg',1,[210,297],[0,0]);
-                $mpdf->watermarkImgBehind=true;
-                $mpdf->showWatermarkImage=true;
+                if ($branded) {
+                    $mpdf->SetWatermarkImage(BASE_PATH.'/public/branding/letterhead.jpg',1,[210,297],[0,0]);
+                    $mpdf->watermarkImgBehind=true;
+                    $mpdf->showWatermarkImage=true;
+                }
                 $mpdf->SetTitle($record['number']);
                 $mpdf->DefHTMLFooterByName('documentfooter','<div style="font-family:notomyanmar;font-size:9px;text-align:right">'.e($record['number']).' · '.e(__('Page {page} of {pages}',['page'=>'{PAGENO}','pages'=>'{nbpg}'])).'</div>');
                 $mpdf->WriteHTML($html);

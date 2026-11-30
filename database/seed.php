@@ -1,5 +1,6 @@
 <?php
 use Mini\Database as DB;
+require __DIR__.'/superadmin-seed.php';
 DB::transaction(function () {
     $settings = ['company_name'=>'Cool Air Solution Co., Ltd.','company_address'=>'No. (440), Tegyigon, Zabuthiri Township, Nay Pyi Taw','company_phone'=>'09 448548060, 09 689563948','company_email'=>'coolairsolution2021@gmail.com','terms'=>'Estimated quantities and prices may change according to the actual work performed.','currency'=>'MMK'];
     foreach ($settings as $key=>$value) DB::statement('INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)', [$key,$value]);

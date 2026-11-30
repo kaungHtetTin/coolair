@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 mkdirSync('tests/artifacts',{recursive:true});
 const profile=Object.fromEntries(readFileSync('.env.production.example','utf8').split(/\r?\n/).filter(line=>/^[A-Z_]+=/.test(line)).map(line=>{const at=line.indexOf('=');return[line.slice(0,at),line.slice(at+1).replace(/^"|"$/g,'')];}));
-const env={...process.env,...profile,DB_PATH:resolve(`tests/artifacts/production-${Date.now()}.sqlite`),TRUSTED_PROXIES:'127.0.0.1,::1'};
+const env={...process.env,...profile,SEED_SUPERADMIN:'false',DB_PATH:resolve(`tests/artifacts/production-${Date.now()}.sqlite`),TRUSTED_PROXIES:'127.0.0.1,::1'};
 function run(args,expected=0){const result=spawnSync('php',args,{env,encoding:'utf8'});assert.equal(result.status,expected,result.stdout+result.stderr);return result.stdout;}
 run(['bin/console','deploy:prepare']);run(['bin/console','migrate']);run(['bin/console','db:seed']);
 assert.match(run(['bin/console','deploy:check'],1),/FAIL An active office administrator exists/);

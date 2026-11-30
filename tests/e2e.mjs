@@ -9,7 +9,7 @@ import {checkLocales} from './locale-checks.mjs';
 
 mkdirSync('tests/artifacts',{recursive:true});
 const db=resolve(`tests/artifacts/e2e-${Date.now()}.sqlite`);
-const env={...process.env,DB_PATH:db,APP_DEBUG:'false'};
+const env={...process.env,SEED_SUPERADMIN:'false',DB_PATH:db,APP_DEBUG:'false'};
 execFileSync('php',['bin/console','migrate'],{env});
 execFileSync('php',['bin/console','db:seed'],{env});
 const server=spawn('php',['-S','localhost:8092','-t','public','public/router.php'],{env,stdio:['ignore','pipe','pipe']});
@@ -39,7 +39,7 @@ try{
   await page.getByRole('button',{name:'Toggle color theme'}).click();await page.setViewportSize({width:1280,height:720});await page.screenshot({path:'tests/artifacts/dark.png',fullPage:true});await page.getByRole('button',{name:'Toggle color theme'}).click();
   await page.getByRole('button',{name:'Comfortable',exact:true}).click();await page.screenshot({path:'tests/artifacts/comfortable.png',fullPage:true});await page.getByRole('button',{name:'Compact',exact:true}).click();
   for(const width of [1024,390]){await page.setViewportSize({width,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Viewport overflow');if(width<760){const box=await page.locator('.sidebar').boundingBox();assert(box.x+box.width<=1,'Closed mobile navigation must stay outside the viewport');}else{const sidebar=await page.locator('.sidebar').boundingBox();const content=await page.locator('.content').boundingBox();assert(sidebar.x+sidebar.width<=content.x+1,'Sidebar must not cover content');}await page.screenshot({path:`tests/artifacts/viewport-${width}.png`,fullPage:true});}
-  const staff=await post('save-user',{name:'Mobile Staff',username:'staff',password:'StaffPass123!',role:'staff',active:1});
+  const staff=await post('save-user',{name:'Mobile Staff',username:'staff',password:'StaffPass123!',role:'technician',active:1});
   const sc=await browser.newContext({viewport:{width:390,height:844}});const sp=await sc.newPage();await sp.goto(origin+'staff');await sp.getByLabel('Username',{exact:true}).fill('staff');await sp.getByLabel('Password',{exact:true}).fill('StaffPass123!');await sp.getByRole('button',{name:'Sign in',exact:true}).click();await sp.getByRole('heading',{name:'Overview',exact:true}).waitFor();
   assert.equal((await sc.request.get(origin+'api/document?id=1')).status(),403);
   const ss=await (await sc.request.get(origin+'api/session')).json();const forbidden=await sc.request.post(origin+'api/save-catalog',{headers:{'X-CSRF-Token':ss.csrf},data:{name:'Forbidden'}});assert.equal(forbidden.status(),403);

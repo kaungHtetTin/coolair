@@ -34,26 +34,28 @@ final class Business
         if (!$user) self::fail('Please sign in to continue.', 401);
         return $user;
     }
-    public static function office(): array { $u = self::user(); if ($u['role'] !== 'office') self::fail('Office access required.', 403); return $u; }
+    public static function isOffice(array $user): bool { return in_array($user['role'],['superadmin','office_staff'],true); }
+    public static function office(): array { $u = self::user(); if (!self::isOffice($u)) self::fail('Office access required.', 403); return $u; }
+    public static function superadmin(): array { $u=self::user();if ($u['role']!=='superadmin') self::fail('Superadmin access required.',403);return $u; }
     public static function settings(): array { return DB::fetchPairs('SELECT key,value FROM settings'); }
     public static function creator(array $user): array { return ['creator_username'=>$user['username'],'creator_name'=>$user['name']]; }
     public static function jobScope(string $alias='j'): string {
-        $u=self::user();return $u['role']==='office'?'1=1':"({$alias}.created_by={$u['id']} OR {$alias}.assigned_to={$u['id']})";
+        $u=self::user();return self::isOffice($u)?'1=1':"({$alias}.created_by={$u['id']} OR {$alias}.assigned_to={$u['id']})";
     }
     public static function documentScope(string $document='d',string $job='j'): string {
-        $u=self::user();return $u['role']==='office'?'1=1':'('.self::jobScope($job)." AND ({$document}.created_by={$u['id']} OR {$job}.assigned_to={$u['id']}))";
+        $u=self::user();return self::isOffice($u)?'1=1':'('.self::jobScope($job)." AND ({$document}.created_by={$u['id']} OR {$job}.assigned_to={$u['id']}))";
     }
     public static function audit(string $action, string $entity, ?int $id, array $detail = []): void {
         $actor=DB::fetch('SELECT id,name,username FROM users WHERE id=?',[$_SESSION['user_id']??0]);
-        $redact=function(array $values) use (&$redact): array { foreach($values as $key=>$value){if(in_array($key,['password','current_password','password_confirmation','_token','request_key'],true)){unset($values[$key]);continue;}if(is_array($value))$values[$key]=$redact($value);}return $values;};
+        $redact=function(array $values) use (&$redact): array { foreach($values as $key=>$value){if(in_array($key,['password','current_password','password_confirmation','_token','request_key','signature_image'],true)){unset($values[$key]);continue;}if(is_array($value))$values[$key]=$redact($value);}return $values;};
         DB::insert('audit', ['user_id'=>$actor['id']??null,'actor_username'=>$actor['username']??'System','actor_name'=>$actor['name']??'System','action'=>$action,'entity'=>$entity,'entity_id'=>$id,'detail'=>json_encode($redact($detail), JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
     }
     public static function history(string $entity,int $id): array {
         $u=self::user();
-        return DB::fetchAll("SELECT a.*,COALESCE(NULLIF(a.actor_name,''),u.name,'System') actor FROM audit a LEFT JOIN users u ON u.id=a.user_id WHERE a.entity=? AND a.entity_id=?".($u['role']==='office'?'':' AND a.user_id='.$u['id']).' ORDER BY a.id DESC LIMIT 100',[$entity,$id]);
+        return DB::fetchAll("SELECT a.*,COALESCE(NULLIF(a.actor_name,''),u.name,'System') actor FROM audit a LEFT JOIN users u ON u.id=a.user_id WHERE a.entity=? AND a.entity_id=?".(self::isOffice($u)?'':' AND a.user_id='.$u['id']).' ORDER BY a.id DESC LIMIT 100',[$entity,$id]);
     }
     public static function documentSnapshot(array $document): array {
-        $snapshot=array_intersect_key($document,array_flip(['type','job_id','source_id','date','due_date','title','notes','terms','discount_bp','subtotal','discount','total','status','version']));
+        $snapshot=array_intersect_key($document,array_flip(['type','job_id','source_id','date','due_date','service_id','title','notes','terms','discount_bp','subtotal','discount','total','status','version']));
         $snapshot['lines']=array_map(fn($line)=>array_intersect_key($line,array_flip(['origin_id','catalog_id','section','equipment','description','unit','quantity','rate','amount'])),$document['lines']??[]);
         return $snapshot;
     }
@@ -61,7 +63,7 @@ final class Business
         $u = self::user();
         $job = DB::fetch('SELECT j.*,c.name customer_name,c.phone customer_phone,c.address customer_address,staff.name staff_name,staff.username staff_username FROM jobs j JOIN customers c ON c.id=j.customer_id JOIN users staff ON staff.id=j.assigned_to WHERE j.id=?', [$id]);
         if (!$job) self::fail('Job not found.',404);
-        if ($u['role'] !== 'office' && (int)$job['created_by'] !== $u['id'] && (int)$job['assigned_to'] !== $u['id']) self::fail('Access denied.',403);
+        if (!self::isOffice($u) && (int)$job['created_by'] !== $u['id'] && (int)$job['assigned_to'] !== $u['id']) self::fail('Access denied.',403);
         return $job;
     }
     public static function document(int $id): array {
@@ -83,7 +85,7 @@ final class Business
         }
         $d['paid'] = self::paid($id);
         $d['balance'] = $d['total']-$d['paid'];
-        $d['payments'] = self::user()['role']==='office' ? DB::fetchAll('SELECT p.*,a.amount allocated,u.name collector FROM payments p JOIN payment_allocations a ON a.payment_id=p.id JOIN users u ON u.id=p.created_by WHERE a.document_id=? ORDER BY p.id DESC',[$id]) : [];
+        $d['payments'] = self::isOffice(self::user()) ? DB::fetchAll('SELECT p.*,a.amount allocated,u.name collector FROM payments p JOIN payment_allocations a ON a.payment_id=p.id JOIN users u ON u.id=p.created_by WHERE a.document_id=? ORDER BY p.id DESC',[$id]) : [];
         $d['related'] = DB::fetchAll('SELECT d.id,d.number,d.type,d.status FROM documents d JOIN jobs j ON j.id=d.job_id WHERE (d.source_id=? OR d.id=?) AND '.self::documentScope().' ORDER BY d.id',[$id,$d['source_id']??0]);
         $d['history'] = self::history('document',$id);
         return $d;
@@ -113,6 +115,16 @@ final class Business
             $source = $sourceId ? self::document((int)$sourceId) : null;
             if ($source && ($source['job_id']!==$job['id'] || !in_array($source['status'],['issued','void'],true))) self::fail('Source must be an issued document from this job.');
             if ($source && ($source['type']==='invoice' && $type!=='invoice' || $source['type']==='preliminary' && $type==='quotation')) self::fail('Invalid document conversion.');
+            $serviceId=(int)($data['service_id']??$old['service_id']??$source['service_id']??0)?:null;
+            $title=self::text($data,'title',false,200);
+            if (array_key_exists('service_id',$data) && !$serviceId) self::fail('Choose a service.');
+            if ($serviceId) {
+                $service=DB::fetch("SELECT * FROM catalog WHERE id=? AND kind='service'",[$serviceId]);
+                $previous=$old??$source;
+                $same=$previous && $previous['service_id']===$serviceId;
+                if (!$service || (!$service['active'] && !$same)) self::fail('Choose an active service.');
+                $title=$same?$previous['title']:$service['name'];
+            }
             $sourceLines = [];
             foreach ($source['lines']??[] as $l) $sourceLines[$l['origin_id']?:$l['id']]=$l;
             $input = $data['lines']??[];
@@ -130,14 +142,41 @@ final class Business
                 if ($catalog && !DB::fetchValue('SELECT COUNT(*) FROM catalog WHERE id=?',[$catalog])) self::fail('Catalog item not found.');
                 $equipment=[];
                 foreach (['brand','model','equipment_type','technology','hp','equipment_quantity','serial'] as $field) $equipment[$field]=self::text((array)($line['equipment']??[]),$field,false,150);
+                if ($u['role']==='office_staff') {
+                    $savedLine=null;
+                    foreach ($old['lines']??[] as $previousLine) if ($previousLine['id']===(int)($line['id']??0)) $savedLine=$previousLine;
+                    if (!$savedLine && $origin) $savedLine=$sourceLines[$origin]??null;
+                    $preserve=$savedLine && $savedLine['catalog_id']===$catalog;
+                    foreach (['equipment_type','technology','hp'] as $dimension) if (($savedLine['equipment'][$dimension]??'')!==$equipment[$dimension]) $preserve=false;
+                    if ($preserve) $expected=$savedLine['rate'];
+                    else {
+                        $item=$catalog?DB::fetch('SELECT * FROM catalog WHERE id=? AND active=1',[$catalog]):null;
+                        if (!$item) self::fail('Office staff must select a catalog item with a configured price.',403);
+                        $configured=DB::fetchValue('SELECT price FROM service_rates WHERE catalog_id=? AND equipment_type=? AND technology=? AND hp=?',[$catalog,$equipment['equipment_type'],$equipment['technology'],$equipment['hp']]);
+                        $expected=$item['kind']==='service' && $configured!==false && $configured!==null?$configured:$item['price'];
+                    }
+                    if ($rate!==$expected) self::fail('Office staff cannot change prices or discounts.',403);
+                }
                 $lines[]=['origin_id'=>$origin,'catalog_id'=>$catalog,'section'=>self::text($line,'section',true,150),'equipment'=>json_encode($equipment,JSON_UNESCAPED_UNICODE),'description'=>self::text($line,'description',true,1000),'unit'=>self::text($line,'unit',true,30),'quantity'=>$quantity,'rate'=>$rate,'amount'=>$amount,'position'=>$position];
                 $subtotal+=$amount;
             }
             if ($subtotal>100000000000) self::fail('Document total exceeds the supported limit.');
-            $discountBp=self::scaled($data['discount_percent']??'0',2);
-            if ($discountBp>10000) self::fail('Discount must be between 0 and 100%.');
-            $discount=intdiv($subtotal*$discountBp+5000,10000);
+            $discountBp=0;
+            if ($type==='quotation') {
+                $discountBp=self::scaled($data['discount_percent']??'0',2);
+                if ($discountBp>10000) self::fail('Discount must be between 0 and 100%.');
+                $discount=intdiv($subtotal*$discountBp+5000,10000);
+            } else {
+                $discount=self::integer($data['discount']??0);
+                if ($discount>$subtotal) self::fail('Discount cannot exceed the subtotal.');
+            }
+            if ($u['role']==='office_staff') {
+                $previous=$old??$source;
+                if ($type==='quotation' ? $discountBp!==($previous['discount_bp']??0) : $discount!==($previous['discount']??0)) self::fail('Office staff cannot change prices or discounts.',403);
+            }
             $row=['type'=>$type,'job_id'=>$job['id'],'source_id'=>$sourceId,'date'=>self::date($data),'due_date'=>self::date($data,'due_date',true),'customer_snapshot'=>json_encode(['name'=>$job['customer_name'],'phone'=>$job['customer_phone'],'address'=>$job['address']?:$job['customer_address']],JSON_UNESCAPED_UNICODE),'company_snapshot'=>json_encode(self::settings(),JSON_UNESCAPED_UNICODE),'title'=>self::text($data,'title',false,200),'notes'=>self::text($data,'notes',false,5000),'terms'=>self::text($data,'terms',false,5000),'discount_bp'=>$discountBp,'subtotal'=>$subtotal,'discount'=>$discount,'total'=>$subtotal-$discount,'version'=>($old['version']??0)+1];
+            $row['service_id']=$serviceId;
+            $row['title']=$title;
             if ($id) { DB::update('documents',$id,$row); DB::statement('DELETE FROM document_lines WHERE document_id=?',[$id]); }
             else { $row+=['number'=>self::number('documents',['quotation'=>'QT','preliminary'=>'PI','invoice'=>'INV'][$type]),'request_key'=>$key,'created_by'=>$u['id']]+self::creator($u); $id=DB::insert('documents',$row); }
             foreach ($lines as $line) DB::insert('document_lines',['document_id'=>$id]+$line);
@@ -188,7 +227,7 @@ final class Business
         $p=DB::fetch('SELECT p.*,u.name collector FROM payments p JOIN users u ON u.id=p.created_by WHERE p.id=?',[$id]);
         if (!$p) self::fail('Payment not found.',404);
         self::job($p['job_id']);
-        if (self::user()['role']!=='office' && $p['created_by']!==self::user()['id']) self::fail('Access denied.',403);
+        if (!self::isOffice(self::user()) && $p['created_by']!==self::user()['id']) self::fail('Access denied.',403);
         $p['allocations']=DB::fetchAll("SELECT a.*,d.number,d.total-(SELECT COALESCE(SUM(pa.amount),0) FROM payment_allocations pa JOIN payments pp ON pp.id=pa.payment_id WHERE pa.document_id=d.id AND pp.status='effective') invoice_balance FROM payment_allocations a JOIN documents d ON d.id=a.document_id WHERE a.payment_id=?",[$id]);
         $p['unallocated']=$p['amount']-array_sum(array_column($p['allocations'],'amount'));
         $p['attachments']=DB::fetchAll("SELECT id,filename FROM attachments WHERE kind='payment' AND record_id=?",[$id]);

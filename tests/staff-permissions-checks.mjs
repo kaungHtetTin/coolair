@@ -8,7 +8,7 @@ export async function checkStaffPermissions({browser,page,context,staffContext,s
   assert.equal(ownCustomer.can_edit,true);assert.equal(ownCustomer.phone,'09222');assert.equal(ownCustomer.creator_username,'staff');
   const sharedCustomer=await (await staffContext.request.get(origin+'api/customer?id='+job.customer_id)).json();
   assert.equal(sharedCustomer.can_edit,false);assert.equal(sharedCustomer.name,'Test Customer မြန်မာ');
-  const other=await post('save-user',{name:'Other Staff',username:'other-staff',password:'OtherStaff123!',role:'staff',active:1});
+  const other=await post('save-user',{name:'Other Staff',username:'other-staff',password:'OtherStaff123!',role:'technician',active:1});
   const otherContext=await browser.newContext();
   try {
     const session=await (await otherContext.request.get(origin+'api/session')).json();

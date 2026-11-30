@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+putenv('SEED_SUPERADMIN=false');
 putenv('DB_PATH=:memory:');
 require dirname(__DIR__).'/bootstrap/app.php';
 use Mini\Database as DB;
@@ -7,9 +8,9 @@ use App\Services\Lookup;
 foreach (glob(BASE_PATH.'/migrations/*.php') as $file) foreach ((require $file)['up'] as $sql) DB::connection()->exec($sql);
 require BASE_PATH.'/database/seed.php';
 function lookupCheck(bool $condition,string $message): void { if (!$condition) throw new RuntimeException($message); }
-$office=DB::insert('users',['name'=>'Office','username'=>'office','password'=>'private','role'=>'office']);
-$staff=DB::insert('users',['name'=>'Staff','username'=>'staff','password'=>'private','role'=>'staff']);
-$u=['id'=>$office,'role'=>'office'];$_SESSION=['user_id'=>$office];
+$office=DB::insert('users',['name'=>'Office','username'=>'office','password'=>'private','role'=>'superadmin']);
+$staff=DB::insert('users',['name'=>'Staff','username'=>'staff','password'=>'private','role'=>'technician']);
+$u=['id'=>$office,'role'=>'superadmin'];$_SESSION=['user_id'=>$office];
 for($i=1;$i<=80;$i++) DB::insert('customers',['name'=>'Customer '.str_pad((string)$i,3,'0',STR_PAD_LEFT),'phone'=>'099'.str_pad((string)$i,6,'0',STR_PAD_LEFT),'address'=>'Site '.$i,'created_by'=>$office]);
 $first=Lookup::search(['resource'=>'customers'],$u);
 $second=Lookup::search(['resource'=>'customers','page'=>2],$u);
@@ -21,7 +22,7 @@ lookupCheck(Lookup::search(['resource'=>'customers','id'=>'80'],$u)['rows'][0]['
 $literal=DB::insert('customers',['name'=>'100%_Literal','created_by'=>$office]);
 lookupCheck(Lookup::search(['resource'=>'customers','q'=>'%_'],$u)['total']===1,'Literal search must escape wildcard characters.');
 $job=DB::insert('jobs',['customer_id'=>80,'title'=>'Assigned installation','assigned_to'=>$staff,'created_by'=>$office]);
-$staffUser=['id'=>$staff,'role'=>'staff'];$_SESSION['user_id']=$staff;
+$staffUser=['id'=>$staff,'role'=>'technician'];$_SESSION['user_id']=$staff;
 lookupCheck(Lookup::search(['resource'=>'customers'],$staffUser)['total']===81,'All customers are readable by staff.');
 lookupCheck(count(Lookup::search(['resource'=>'customers','id'=>'1'],$staffUser)['rows'])===1,'Staff can read another creator customer by ID.');
 lookupCheck(Lookup::search(['resource'=>'jobs','q'=>'Assigned'],$staffUser)['total']===1,'Assigned job search.');

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+putenv('SEED_SUPERADMIN=false');
 putenv('DB_PATH=:memory:');
 require dirname(__DIR__).'/bootstrap/app.php';
 use Mini\Database as DB;
@@ -9,8 +10,8 @@ function check(bool $condition,string $message): void { global $checks; if (!$co
 function rejects(callable $call,string $message): void { try {$call();} catch (RuntimeException $e) { check(in_array($e->getCode(),[401,403,404,409,422],true),$message.' wrong error: '.$e->getMessage()); return; } throw new RuntimeException($message); }
 foreach (glob(BASE_PATH.'/migrations/*.php') as $file) foreach ((require $file)['up'] as $sql) DB::connection()->exec($sql);
 require BASE_PATH.'/database/seed.php';
-$office=DB::insert('users',['name'=>'Office','username'=>'office','password'=>password_hash('test-password',PASSWORD_DEFAULT),'role'=>'office']);
-$staff=DB::insert('users',['name'=>'Staff','username'=>'staff','password'=>password_hash('test-password',PASSWORD_DEFAULT),'role'=>'staff']);
+$office=DB::insert('users',['name'=>'Office','username'=>'office','password'=>password_hash('test-password',PASSWORD_DEFAULT),'role'=>'superadmin']);
+$staff=DB::insert('users',['name'=>'Staff','username'=>'staff','password'=>password_hash('test-password',PASSWORD_DEFAULT),'role'=>'technician']);
 $_SESSION=['user_id'=>$office];
 $customer=DB::insert('customers',['name'=>'Customer','created_by'=>$office]);
 $job=DB::insert('jobs',['customer_id'=>$customer,'title'=>'Installation','assigned_to'=>$staff,'created_by'=>$office]);
@@ -47,6 +48,23 @@ check(B::payment($p['id'])['unallocated']===0,'Deposit allocation');
 check(B::document($invoice['id'])['balance']===250000,'Allocated deposit lowers balance');
 $rounding=$input;$rounding['request_key']=$request();$rounding['lines'][0]['rate']=1350;$rounding['lines'][0]['quantity']='1.125';$rounding['discount_percent']='5';
 $rounded=B::saveDocument($rounding);check($rounded['subtotal']===1519 && $rounded['discount']===76 && $rounded['total']===1443,'Fixed point rounding');
+foreach (['preliminary','invoice'] as $type) {
+    $fixed=$input;$fixed['type']=$type;$fixed['request_key']=$request();$fixed['discount']='50000';
+    $saved=B::saveDocument($fixed);
+    check($saved['discount']===50000 && $saved['total']===690700 && $saved['discount_bp']===0,'Fixed discount on '.$type);
+    $fixed['id']=$saved['id'];$fixed['version']=$saved['version'];$fixed['lines'][0]['rate']=800000;
+    $saved=B::saveDocument($fixed);
+    check($saved['discount']===50000 && $saved['total']===750000,'Discount stays fixed when charges change');
+    unset($fixed['id'],$fixed['version']);
+    foreach (['-1','1.5','800001','invalid'] as $invalid) {
+        $fixed['request_key']=$request();$fixed['discount']=$invalid;
+        rejects(fn()=>B::saveDocument($fixed),'Reject invalid fixed discount '.$invalid);
+    }
+    $fixed['request_key']=$request();$fixed['discount']='800000';
+    check(B::saveDocument($fixed)['total']===0,'Full subtotal discount is allowed');
+    unset($fixed['discount']);$fixed['request_key']=$request();
+    check(B::saveDocument($fixed)['total']===800000,'Missing fixed discount defaults to zero');
+}
 rejects(fn()=>B::scaled('0.0001'),'Quantity precision');
 rejects(fn()=>B::date(['date'=>'2026-02-30']),'Date validation');
 $_SESSION['user_id']=$staff;

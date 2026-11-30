@@ -39,9 +39,9 @@ php -S localhost:8000 -t public public/router.php
 
 Use the existing `.env`, or copy `.env.example` to `.env` on a new installation. Configuration defaults to `storage/database/app.sqlite`, the `Asia/Yangon` timezone, and a unique `cool_air_session` cookie.
 
-To reset a development database, run `php bin/console migrate:fresh`. This deletes all tables and their data in the configured database and reruns every migration. Add `--seed` to also restore the initial settings and catalog: `php bin/console migrate:fresh --seed`.
+To reset a development database, run `php bin/console migrate:fresh`. This deletes all tables and their data in the configured database and reruns every migration. Add `--seed` to also create the initial Superadmin and restore the initial settings and catalog: `php bin/console migrate:fresh --seed`.
 
-Open http://localhost:8000. On an empty database, the first page creates the initial office administrator. There are no default passwords or seeded customer transactions. After setup, public account creation is unavailable; office users create staff accounts inside **Staff accounts**.
+Open http://localhost:8000 and sign in with the seeded Superadmin. The default username is `superadmin`. When `SEED_SUPERADMIN_PASSWORD` is blank, the seed command generates a random password and displays it once in the console. To choose credentials, set `SEED_SUPERADMIN_NAME`, `SEED_SUPERADMIN_USERNAME`, and `SEED_SUPERADMIN_PASSWORD` in `.env` before seeding (password: 10?200 characters). Rerunning the seed preserves existing accounts and passwords. No customer transactions are seeded. Set `SEED_SUPERADMIN=false` to skip account seeding and use the web setup or `user:create` instead. Public web setup must be enabled with `APP_ALLOW_SETUP=true`; after an account exists, public account creation is unavailable.
 
 Alternatively, create the first office account before exposing the application:
 
@@ -56,6 +56,14 @@ With XAMPP Apache, open http://localhost/cool-air-solution/public/. Enable `mod_
 Use `npm run dev` to watch/rebuild assets while editing, then refresh the PHP page. No separate Vite server is needed.
 
 Growing-list form fields support typing to search and loading additional results without stretching the input. They match ordinary input dimensions in compact, comfortable, and mobile layouts. See [_docs/form-selectors.md](_docs/form-selectors.md) for the reusable component and updated fields.
+
+## Account roles
+
+- **Superadmin** has full access, including products, services, pricing, and all account roles.
+- **Office Staff** has office operations, customer/job management, documents, collections, finance, reports, and settings. Products and services are read-only. Document prices and discounts cannot be overridden; configured prices and saved source-document prices are used. Office Staff may create and manage Technician accounts, but cannot modify office accounts or assign elevated roles.
+- **Technician** retains the former Staff permissions: their created/assigned jobs, permitted documents, shared customer lookup, creator-owned customer editing, and their own activity. Finance and management remain unavailable.
+
+Migration `007_user_roles.php` upgrades existing Office accounts to Superadmin and Staff accounts to Technician, preserving IDs, credentials, status, and related records. New initial accounts and accounts created by `user:create` are Superadmins. `/office` and `/staff` continue to use the authenticated account role.
 
 ## First-use workflow
 

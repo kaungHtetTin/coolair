@@ -37,7 +37,7 @@ final class ApiController
                 DB::transaction(function () use ($data,$username,$password) {
                     if (DB::fetchValue('SELECT COUNT(*) FROM users')) B::fail('Setup has already been completed.',403);
                     if (strlen($password)<10) B::fail('Password must contain at least 10 characters.');
-                    $_SESSION['user_id']=DB::insert('users',['name'=>B::text($data,'name',true,100),'username'=>$username,'password'=>password_hash($password,PASSWORD_DEFAULT),'role'=>'office']);
+                    $_SESSION['user_id']=DB::insert('users',['name'=>B::text($data,'name',true,100),'username'=>$username,'password'=>password_hash($password,PASSWORD_DEFAULT),'role'=>'superadmin']);
                     B::audit('setup','user',$_SESSION['user_id']);
                 });
             } else {
@@ -59,6 +59,13 @@ final class ApiController
         }
         $u=B::user();
         if (in_array($action,['payment','ledger-files','reports','collect','allocate','reverse-payment','save-ledger','reverse-ledger'],true)) B::office();
+        if ($action==='user-signature') {
+            B::office();
+            $account=DB::fetch('SELECT role,signature_image FROM users WHERE id=?',[(int)($data['id']??0)]);
+            if (!$account) B::fail('User not found.',404);
+            if ($u['role']!=='superadmin' && $account['role']!=='technician') B::fail('Only superadmins can manage office accounts or assign elevated roles.',403);
+            return ['signature_image'=>$account['signature_image']];
+        }
         if ($action==='overview') {
             $scope=B::documentScope();
             return ['documents'=>DB::fetchPairs("SELECT d.type,COUNT(*) FROM documents d JOIN jobs j ON j.id=d.job_id WHERE {$scope} AND d.status<>'void' GROUP BY d.type")];
@@ -69,9 +76,9 @@ final class ApiController
             return [
                 'user'=>$u,'settings'=>B::settings(),
                 'catalog'=>DB::fetchAll('SELECT * FROM catalog ORDER BY name'),'rates'=>DB::fetchAll('SELECT * FROM service_rates'),
-                'methods'=>$u['role']==='office'?DB::fetchAll('SELECT * FROM methods ORDER BY name'):[],
-                'categories'=>$u['role']==='office'?DB::fetchAll('SELECT * FROM categories ORDER BY name'):[],
-                'users'=>DB::fetchAll('SELECT id,name,username,role,active FROM users '.($u['role']==='office'?'':'WHERE id='.$u['id']).' ORDER BY name'),
+                'methods'=>B::isOffice($u)?DB::fetchAll('SELECT * FROM methods ORDER BY name'):[],
+                'categories'=>B::isOffice($u)?DB::fetchAll('SELECT * FROM categories ORDER BY name'):[],
+                'users'=>DB::fetchAll("SELECT id,name,username,role,active,signature_image<>'' has_signature FROM users ".(B::isOffice($u)?'':'WHERE id='.$u['id']).' ORDER BY name'),
                 'customers'=>DB::fetchAll('SELECT c.*,owner.username current_creator_username,owner.name current_creator_name FROM customers c JOIN users owner ON owner.id=c.created_by ORDER BY c.name'),
                 'jobs'=>DB::fetchAll('SELECT j.*,c.name customer_name,u.name staff_name,owner.username current_creator_username,owner.name current_creator_name FROM jobs j JOIN customers c ON c.id=j.customer_id JOIN users u ON u.id=j.assigned_to JOIN users owner ON owner.id=j.created_by WHERE '.$scope.' ORDER BY j.id DESC'),
             ];
@@ -80,7 +87,7 @@ final class ApiController
             $id=(int)($data['id']??0);
             $record=DB::fetch('SELECT c.*,owner.username current_creator_username,owner.name current_creator_name FROM customers c JOIN users owner ON owner.id=c.created_by WHERE c.id=?',[$id]);
             if (!$record) B::fail('Customer not found.',404);
-            $record['can_edit']=$u['role']==='office'||$record['created_by']===$u['id'];
+            $record['can_edit']=B::isOffice($u)||$record['created_by']===$u['id'];
             $record['history']=B::history('customer',$id);
             B::audit('viewed','customer',$id);
             return $record;
@@ -100,8 +107,8 @@ final class ApiController
         if ($action==='ledger-files') {
             $id=(int)($data['id']??0); $r=DB::fetch('SELECT * FROM ledger WHERE id=?',[$id]);
             if (!$r) B::fail('Entry not found.',404);
-            if ($u['role']!=='office' && $r['created_by']!==$u['id']) B::fail('Access denied.',403);
-            return DB::fetchAll("SELECT id,filename FROM attachments WHERE kind='ledger' AND record_id=?",[$id]);
+            if (!B::isOffice($u) && $r['created_by']!==$u['id']) B::fail('Access denied.',403);
+            return DB::fetchAll("SELECT id,filename,mime FROM attachments WHERE kind='ledger' AND record_id=?",[$id]);
         }
         if ($action==='reports') return $this->reports($data,$u);
         $this->post();
@@ -144,7 +151,7 @@ final class ApiController
             if ($id) {
                 $old=DB::fetch('SELECT * FROM customers WHERE id=?',[$id]);
                 if (!$old) B::fail('Customer not found.',404);
-                if ($u['role']!=='office' && $old['created_by']!==$u['id']) B::fail('Only the customer creator or the office can update this customer.',403);
+                if (!B::isOffice($u) && $old['created_by']!==$u['id']) B::fail('Only the customer creator or the office can update this customer.',403);
             }
             $row=['name'=>B::text($data,'name',true,150),'phone'=>B::text($data,'phone',false,100),'address'=>B::text($data,'address'),'notes'=>B::text($data,'notes')];
             if ($id) DB::update('customers',$id,$row); else $id=DB::insert('customers',$row+['created_by'=>$u['id']]+B::creator($u));
@@ -154,8 +161,8 @@ final class ApiController
             $id=(int)($data['id']??0); $old=$id?B::job($id):null;
             $customer=(int)($data['customer_id']??0); $c=DB::fetch('SELECT * FROM customers WHERE id=?',[$customer]);
             if (!$c) B::fail('Choose a customer.');
-            $staff=$u['role']==='office'?(int)($data['assigned_to']??$u['id']):(int)($old['assigned_to']??$u['id']);
-            if ($u['role']!=='office' && isset($data['assigned_to']) && (int)$data['assigned_to']!==$staff) B::fail('Only the office can reassign staff.',403);
+            $staff=B::isOffice($u)?(int)($data['assigned_to']??$u['id']):(int)($old['assigned_to']??$u['id']);
+            if (!B::isOffice($u) && isset($data['assigned_to']) && (int)$data['assigned_to']!==$staff) B::fail('Only the office can reassign staff.',403);
             if (!DB::fetchValue('SELECT COUNT(*) FROM users WHERE id=? AND active=1',[$staff])) B::fail('Choose an active staff member.');
             $status=B::text($data,'status',true); if (!in_array($status,['open','in_progress','completed','cancelled'],true)) B::fail('Invalid job status.');
             $row=['customer_id'=>$customer,'title'=>B::text($data,'title',true,200),'address'=>B::text($data,'address'),'assigned_to'=>$staff,'status'=>$status,'notes'=>B::text($data,'notes')];
@@ -171,16 +178,42 @@ final class ApiController
         if ($action==='save-ledger') {
             $kind=B::text($data,'kind',true); if ($kind==='income') B::office();
             if (!in_array($kind,['income','expense'],true)) B::fail('Invalid entry kind.');
-            return DB::transaction(function () use ($data,$u,$kind) {
+            $proofPath=null;
+            try { return DB::transaction(function () use ($data,$u,$kind,&$proofPath) {
                 $key=B::requestKey($data); if ($old=DB::fetch('SELECT id,created_by FROM ledger WHERE request_key=?',[$key])) { if ($old['created_by']!==$u['id']) B::fail('Access denied.',403); return ['id'=>$old['id']]; }
                 $category=B::text($data,'category',true,100);
                 if (!DB::fetchValue('SELECT COUNT(*) FROM categories WHERE kind=? AND name=?',[$kind,$category])) B::fail('Choose a valid category.');
                 $job=(int)($data['job_id']??0)?:null; if ($job) B::job($job);
                 $id=DB::insert('ledger',['kind'=>$kind,'date'=>B::date($data),'category'=>$category,'amount'=>B::integer($data['amount']??0,1),'method'=>B::method($data),'description'=>B::text($data,'description',true),'job_id'=>$job,'request_key'=>$key,'created_by'=>$u['id']]);
+                if (!empty($data['proof'])) {
+                    $proof=\App\Services\ProofImage::decode($data['proof']);
+                    $dir=BASE_PATH.'/storage/uploads';if (!is_dir($dir) && !mkdir($dir,0770,true)) B::fail('Upload failed.');
+                    $stored=bin2hex(random_bytes(24)).'.'.$proof['extension'];$proofPath=$dir.'/'.$stored;
+                    if (file_put_contents($proofPath,$proof['bytes'],LOCK_EX)!==strlen($proof['bytes'])) B::fail('Upload failed.');
+                    $attachment=DB::insert('attachments',['kind'=>'ledger','record_id'=>$id,'filename'=>$proof['filename'],'stored_name'=>$stored,'mime'=>$proof['mime'],'created_by'=>$u['id']]);
+                    B::audit('attached','ledger',$id,['attachment_id'=>$attachment,'filename'=>$proof['filename'],'mime'=>$proof['mime']]);
+                }
                 B::audit('posted','ledger',$id,['after'=>DB::fetch('SELECT * FROM ledger WHERE id=?',[$id])]); return ['id'=>$id];
-            });
+            }); } catch (\Throwable $error) { if ($proofPath && is_file($proofPath)) unlink($proofPath);throw $error; }
         }
         B::office();
+        if (in_array($action,['save-catalog','save-rate','save-service','delete-service'],true)) B::superadmin();
+        if ($action==='save-service' || $action==='delete-service') return DB::transaction(function () use ($action,$data) {
+            $id=(int)($data['id']??0);
+            $old=$id?DB::fetch("SELECT * FROM catalog WHERE id=? AND kind='service' AND active=1",[$id]):null;
+            if (($id || $action==='delete-service') && !$old) B::fail('Service not found.',404);
+            if ($action==='delete-service') {
+                // Retain references and saved document prices when removing a service.
+                DB::update('catalog',$id,['active'=>0]);
+                B::audit('deleted','catalog',$id,['before'=>$old,'after'=>['active'=>0]]);
+                return ['ok'=>true];
+            }
+            $name=B::text($data,'name',true,200);
+            if ($id) DB::update('catalog',$id,['name'=>$name]);
+            else $id=DB::insert('catalog',['kind'=>'service','name'=>$name,'unit'=>'Set','price'=>0,'active'=>1]);
+            B::audit($old?'updated':'created','catalog',$id,['before'=>$old?['name'=>$old['name']]:null,'after'=>['name'=>$name]]);
+            return ['id'=>$id];
+        });
         if ($action==='reverse-ledger') return DB::transaction(function () use ($data) {
             $id=(int)($data['id']??0); $before=DB::fetch('SELECT * FROM ledger WHERE id=?',[$id]);if (!$before) B::fail('Entry not found.',404);
             if ($before['status']==='reversed') return ['ok'=>true];
@@ -191,6 +224,7 @@ final class ApiController
             $old=$id?DB::fetch('SELECT * FROM catalog WHERE id=?',[$id]):null;
             if (!in_array($kind,['material','equipment','service','gas','transport'],true)) B::fail('Invalid item kind.');
             $row=['kind'=>$kind,'name'=>B::text($data,'name',true,200),'category'=>B::text($data,'category',false,100),'specification'=>B::text($data,'specification'),'unit'=>B::text($data,'unit',true,30),'price'=>B::integer($data['price']??0,0,100000000),'active'=>(int)!empty($data['active'])];
+            if ($kind==='service') $row['specification']='';
             if ($id) DB::update('catalog',$id,$row); else $id=DB::insert('catalog',$row);
             B::audit($old?'updated':'created','catalog',$id,['before'=>$old?array_intersect_key($old,$row):null,'after'=>$row]); return ['id'=>$id];
         });
@@ -206,14 +240,17 @@ final class ApiController
         if ($action==='save-user') return DB::transaction(function () use ($data,$u) {
             $id=(int)($data['id']??0); $role=B::text($data,'role',true);
             $old=$id?DB::fetch('SELECT id,name,username,role,active FROM users WHERE id=?',[$id]):null;
-            if (!in_array($role,['office','staff'],true)) B::fail('Invalid role.');
+            if (!in_array($role,['superadmin','technician','office_staff'],true)) B::fail('Invalid role.');
+            if ($id && !$old) B::fail('User not found.',404);
+            if ($u['role']!=='superadmin' && ($role!=='technician' || ($old && $old['role']!=='technician'))) B::fail('Only superadmins can manage office accounts or assign elevated roles.',403);
             $row=['name'=>B::text($data,'name',true,100),'username'=>B::text($data,'username',true,100),'role'=>$role,'active'=>(int)!empty($data['active'])];
-            if ($id===$u['id'] && (!$row['active'] || $role!=='office')) B::fail('You cannot disable or demote your own account.');
+            if ($id===$u['id'] && (!$row['active'] || $role!==$u['role'])) B::fail('You cannot disable or demote your own account.',403);
             if (DB::fetchValue('SELECT COUNT(*) FROM users WHERE username=? AND id<>?',[$row['username'],$id])) B::fail('This username is already in use.');
             $password=B::text($data,'password',!$id,200);
             if ($password!=='') { if (strlen($password)<10) B::fail('Passwords require at least 10 characters.'); $row['password']=password_hash($password,PASSWORD_DEFAULT); }
+            if (array_key_exists('signature_image',$data)) $row['signature_image']=\App\Services\UserSignature::normalize($data['signature_image']);
             if ($id) DB::update('users',$id,$row); else $id=DB::insert('users',$row);
-            B::audit($old?'updated':'created','user',$id,['before'=>$old?array_intersect_key($old,$row):null,'after'=>$row]); return ['id'=>$id];
+            B::audit($old?'updated':'created','user',$id,['before'=>$old?array_intersect_key($old,$row):null,'after'=>$row,'signature_changed'=>array_key_exists('signature_image',$row)]); return ['id'=>$id];
         });
         if ($action==='save-settings') return DB::transaction(function () use ($data) {
             $before=B::settings();
@@ -253,14 +290,14 @@ final class ApiController
         } elseif ($resource==='payments') {
             $from='payments r JOIN jobs j ON j.id=r.job_id JOIN customers c ON c.id=j.customer_id JOIN users u ON u.id=r.created_by';
             $select='r.*,c.name customer_name,j.title job_title,u.name staff_name,(SELECT COALESCE(SUM(amount),0) FROM payment_allocations WHERE payment_id=r.id) allocated'; $search='r.number||c.name||r.reference';
-            if ($u['role']!=='office') $where[]='r.created_by='.$u['id'];
+            if (!B::isOffice($u)) $where[]='r.created_by='.$u['id'];
         } elseif ($resource==='ledger') {
             $from='ledger r JOIN users u ON u.id=r.created_by'; $select='r.*,u.name staff_name'; $search='r.description||r.category';
-            if ($u['role']!=='office') $where[]='r.created_by='.$u['id'];
+            if (!B::isOffice($u)) $where[]='r.created_by='.$u['id'];
             if (!empty($data['kind'])) { $where[]='r.kind=?'; $params[]=$data['kind']; }
         } elseif ($resource==='audit') {
             $from='audit r LEFT JOIN users u ON u.id=r.user_id'; $select="r.*,COALESCE(NULLIF(r.actor_name,''),u.name,'System') actor,u.username current_actor_username"; $search="r.action||' '||r.entity||' '||COALESCE(r.entity_id,'')||' '||r.detail||' '||r.actor_username||' '||r.actor_name||' '||COALESCE(u.username,'')";
-            if ($u['role']!=='office') $where[]="r.user_id=".$u['id']." AND r.entity IN ('customer','job','document','session','user')";
+            if (!B::isOffice($u)) $where[]="r.user_id=".$u['id']." AND r.entity IN ('customer','job','document','session','user')";
             foreach (['entity','entity_id','user_id'] as $filter) if (!empty($data[$filter])) { $where[]='r.'.$filter.'=?'; $params[]=$data[$filter]; }
         } else B::fail('Unknown list.');
         if (!empty($data['q'])) { $where[]='('.$search.') LIKE ?'; $params[]='%'.B::text($data,'q',false,150).'%'; }
@@ -274,18 +311,29 @@ final class ApiController
     private function reports(array $data,array $u): array {
         $from=empty($data['from'])?'2000-01-01':B::date($data,'from'); $to=empty($data['to'])?date('Y-m-d'):B::date($data,'to');
         if ($from>$to) B::fail('Start date must be before end date.');
-        $scope=$u['role']==='office'?'':' AND created_by='.$u['id'];
-        $billScope=$u['role']==='office'?'':' AND job_id IN (SELECT id FROM jobs WHERE created_by='.$u['id'].' OR assigned_to='.$u['id'].')';
-        $staff=$u['role']==='office'?(int)($data['staff_id']??0):0;
+        $scope=B::isOffice($u)?'':' AND created_by='.$u['id'];
+        $billScope=B::isOffice($u)?'':' AND job_id IN (SELECT id FROM jobs WHERE created_by='.$u['id'].' OR assigned_to='.$u['id'].')';
+        $staff=B::isOffice($u)?(int)($data['staff_id']??0):0;
         if ($staff) { $scope.=' AND created_by='.$staff; $billScope.=' AND created_by='.$staff; }
         if (!empty($data['method'])) $scope.=' AND method='.DB::connection()->quote(B::text($data,'method',false,100));
         $billed=(int)DB::fetchValue("SELECT COALESCE(SUM(total),0) FROM documents WHERE type='invoice' AND status='issued' AND date BETWEEN ? AND ?".$billScope,[$from,$to]);
         $collections=(int)DB::fetchValue("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='effective' AND date BETWEEN ? AND ?".$scope,[$from,$to]);
+        $serviceCollections=DB::fetchAll("WITH filtered_payments AS (
+            SELECT * FROM payments WHERE status='effective' AND date BETWEEN ? AND ?".$scope."
+        ), service_amounts AS (
+            SELECT d.service_id,COALESCE(c.name,NULLIF(d.title,''),'Unspecified service') service,a.amount
+            FROM filtered_payments p JOIN payment_allocations a ON a.payment_id=p.id
+            JOIN documents d ON d.id=a.document_id LEFT JOIN catalog c ON c.id=d.service_id
+            UNION ALL
+            SELECT NULL,'Unallocated deposits',p.amount-COALESCE((SELECT SUM(a.amount) FROM payment_allocations a WHERE a.payment_id=p.id),0)
+            FROM filtered_payments p
+        ) SELECT service_id,service,SUM(amount) amount FROM service_amounts
+          WHERE amount>0 GROUP BY service_id,service ORDER BY amount DESC,service",[$from,$to]);
         $income=(int)DB::fetchValue("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE kind='income' AND status='effective' AND date BETWEEN ? AND ?".$scope,[$from,$to]);
         $expense=(int)DB::fetchValue("SELECT COALESCE(SUM(amount),0) FROM ledger WHERE kind='expense' AND status='effective' AND date BETWEEN ? AND ?".$scope,[$from,$to]);
-        $outstanding=DB::fetchAll("SELECT d.id,d.number,d.date,d.due_date,d.total,c.name customer_name,j.title job_title,d.total-(SELECT COALESCE(SUM(a.amount),0) FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.document_id=d.id AND p.status='effective') balance FROM documents d JOIN jobs j ON j.id=d.job_id JOIN customers c ON c.id=j.customer_id WHERE d.type='invoice' AND d.status='issued'".($u['role']==='office'?'':' AND (j.created_by='.$u['id'].' OR j.assigned_to='.$u['id'].')').' ORDER BY d.date');
+        $outstanding=DB::fetchAll("SELECT d.id,d.number,d.date,d.due_date,d.total,c.name customer_name,j.title job_title,d.total-(SELECT COALESCE(SUM(a.amount),0) FROM payment_allocations a JOIN payments p ON p.id=a.payment_id WHERE a.document_id=d.id AND p.status='effective') balance FROM documents d JOIN jobs j ON j.id=d.job_id JOIN customers c ON c.id=j.customer_id WHERE d.type='invoice' AND d.status='issued'".(B::isOffice($u)?'':' AND (j.created_by='.$u['id'].' OR j.assigned_to='.$u['id'].')').' ORDER BY d.date');
         $outstanding=array_values(array_filter($outstanding,fn($r)=>$r['balance']>0 && (!$staff || (int)DB::fetchValue('SELECT created_by FROM documents WHERE id=?',[$r['id']])===$staff)));
         $cash=DB::fetchAll("SELECT 'collection' kind,number reference,date,'Invoice collections / deposits' category,amount,method,created_by FROM payments WHERE status='effective' AND date BETWEEN ? AND ?".$scope." UNION ALL SELECT kind,'ENTRY-'||id,date,category,amount,method,created_by FROM ledger WHERE status='effective' AND date BETWEEN ? AND ?".$scope.' ORDER BY date DESC',[$from,$to,$from,$to]);
-        return ['billed'=>$billed,'collections'=>$collections,'other_income'=>$income,'expenses'=>$expense,'net'=>$collections+$income-$expense,'outstanding'=>array_sum(array_column($outstanding,'balance')),'receivables'=>$outstanding,'cashflow'=>$cash,'from'=>$from,'to'=>$to];
+        return ['billed'=>$billed,'collections'=>$collections,'service_collections'=>$serviceCollections,'other_income'=>$income,'expenses'=>$expense,'net'=>$collections+$income-$expense,'outstanding'=>array_sum(array_column($outstanding,'balance')),'receivables'=>$outstanding,'cashflow'=>$cash,'from'=>$from,'to'=>$to];
     }
 }

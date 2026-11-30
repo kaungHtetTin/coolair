@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+putenv('SEED_SUPERADMIN=false');
 putenv('DB_PATH=:memory:');
 require dirname(__DIR__).'/bootstrap/app.php';
 use Mini\Database as DB;
@@ -8,6 +9,7 @@ $data=require BASE_PATH.'/database/catalog-data.php';
 function verifySeed(bool $condition,string $message): void { if (!$condition) throw new RuntimeException($message); }
 verifySeed(count($data['items'])===66,'Expected 66 readable catalog items.');
 verifySeed(count($data['rates'])===152,'Expected all 152 equipment-dependent service rates.');
+foreach ($data['items'] as $item) if ($item['kind']==='service') verifySeed($item['specification']==='','Service seed must contain only the service name, without descriptions.');
 verifySeed(count(array_unique(array_column($data['items'],'key')))===66,'Source keys must be unique.');
 foreach ($data['items'] as $item) {
     verifySeed(is_int($item['price']) && $item['price']>=0,'Prices must be nonnegative whole MMK.');

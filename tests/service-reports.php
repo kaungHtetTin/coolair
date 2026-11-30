@@ -1,0 +1,34 @@
+<?php
+declare(strict_types=1);
+putenv('DB_PATH=:memory:');
+require dirname(__DIR__).'/bootstrap/app.php';
+use Mini\Database as DB;
+use App\Controllers\ApiController;
+foreach (glob(BASE_PATH.'/migrations/*.php') as $file) foreach ((require $file)['up'] as $sql) DB::connection()->exec($sql);
+function reportCheck(bool $ok,string $message): void { if (!$ok) throw new RuntimeException($message); }
+$office=DB::insert('users',['name'=>'Office','username'=>'office','password'=>'private','role'=>'superadmin']);
+$other=DB::insert('users',['name'=>'Other','username'=>'other','password'=>'private','role'=>'superadmin']);
+$customer=DB::insert('customers',['name'=>'Customer','created_by'=>$office]);
+$job=DB::insert('jobs',['customer_id'=>$customer,'title'=>'Job','assigned_to'=>$office,'created_by'=>$office]);
+$installation=DB::insert('catalog',['kind'=>'service','name'=>'Installation']);
+$repair=DB::insert('catalog',['kind'=>'service','name'=>'Repair','active'=>0]);
+$invoice=function($service,$title) use($job,$office) { $key=bin2hex(random_bytes(16));return DB::insert('documents',['number'=>$key,'request_key'=>$key,'type'=>'invoice','job_id'=>$job,'date'=>'2026-09-01','status'=>'issued','service_id'=>$service,'title'=>$title,'customer_snapshot'=>'{}','company_snapshot'=>'{}','total'=>10000,'created_by'=>$office]); };
+$a=$invoice($installation,'Old installation name');$b=$invoice($repair,'Repair');$legacy=$invoice(null,'');
+$payment=function($date,$amount,$method,$user,$allocations=[],$status='effective') use($job) { $key=bin2hex(random_bytes(16));$id=DB::insert('payments',['number'=>$key,'request_key'=>$key,'job_id'=>$job,'date'=>$date,'amount'=>$amount,'method'=>$method,'created_by'=>$user,'status'=>$status]);foreach($allocations as $doc=>$value)DB::insert('payment_allocations',['payment_id'=>$id,'document_id'=>$doc,'amount'=>$value]);return $id; };
+$payment('2026-11-01',1000,'Cash',$office,[$a=>400,$b=>300]);
+$payment('2026-11-30',500,'Bank transfer',$other,[$a=>500]);
+$payment('2026-11-15',200,'Cash',$office,[$legacy=>200]);
+$payment('2026-10-31',900,'Cash',$office,[$a=>900]);
+$payment('2026-12-01',900,'Cash',$office,[$a=>900]);
+$payment('2026-11-15',900,'Cash',$office,[$a=>900],'reversed');
+$_SESSION=['user_id'=>$office];$_SERVER['REQUEST_METHOD']='GET';
+$dispatch=new ReflectionMethod(ApiController::class,'dispatch');$controller=new ApiController;
+$run=fn($extra=[])=>$dispatch->invoke($controller,'reports',$extra+['from'=>'2026-11-01','to'=>'2026-11-30']);
+$report=$run();$totals=array_column($report['service_collections'],'amount','service');
+reportCheck($report['collections']===1700 && array_sum($totals)===1700,'Chart reconciles with filtered collections.');
+reportCheck($totals===['Installation'=>900,'Unallocated deposits'=>300,'Repair'=>300,'Unspecified service'=>200] || ($totals['Installation']===900 && $totals['Repair']===300 && $totals['Unallocated deposits']===300 && $totals['Unspecified service']===200),'Grouped allocation amounts, archived services and legacy documents.');
+reportCheck($run(['method'=>'Cash'])['collections']===1200,'Payment method applies.');
+$cash=array_column($run(['method'=>'Cash'])['service_collections'],'amount','service');reportCheck($cash['Installation']===400,'Chart respects payment method.');
+$staff=array_column($run(['staff_id'=>$other])['service_collections'],'amount','service');reportCheck($staff===['Installation'=>500],'Chart respects collector filter.');
+$empty=$dispatch->invoke($controller,'reports',['from'=>'2027-01-01','to'=>'2027-01-31']);reportCheck($empty['service_collections']===[],'Empty period.');
+echo "Passed service report checks: allocations, deposits, date boundaries, reversed payments, method/staff filters, legacy and archived services, and totals.\n";

@@ -63,10 +63,10 @@ $services=[
     ['reinstallation','Take Off & Reinstallation Charges',60000],
 ];
 foreach ($services as [$key,$name,$price]) {
-    $items[]=['key'=>'service-'.$key,'kind'=>'service','name'=>$name,'specification'=>'Rate depends on equipment type, inverter classification, and horsepower. Default: non-inverter wall-mounted split, 1 HP.','unit'=>'Set','price'=>$price,'category'=>'Air-conditioning services','source'=>'photo_2026-11-22_15-46-53.jpg; photo_2026-11-22_15-47-03.jpg','note'=>'Equipment-specific rates are stored in service_rates.'];
+    $items[]=['key'=>'service-'.$key,'kind'=>'service','name'=>$name,'specification'=>'','unit'=>'Set','price'=>$price,'category'=>'Air-conditioning services','source'=>'photo_2026-11-22_15-46-53.jpg; photo_2026-11-22_15-47-03.jpg','note'=>'Equipment-specific rates are stored in service_rates.'];
 }
 foreach ([['check-test-repair','Check & Test and Repair Charges'],['refrigerator-repair','Refrigerator Repair Charges'],['washing-machine-repair','Washing Machine Repair Charges'],['air-water-cooler-repair','Air Cooler & Water Cooler Repair Charges']] as [$key,$name]) {
-    $items[]=['key'=>'service-'.$key,'kind'=>'service','name'=>$name,'specification'=>'No fixed price is given in the source. Enter the quoted charge for the job.','unit'=>'Job','price'=>0,'category'=>'Repair services','source'=>'photo_2026-11-22_15-47-15.jpg · income list','note'=>'Description only; price is not supplied. Job is a practical billing unit, not a transcribed source unit.'];
+    $items[]=['key'=>'service-'.$key,'kind'=>'service','name'=>$name,'specification'=>'','unit'=>'Job','price'=>0,'category'=>'Repair services','source'=>'photo_2026-11-22_15-47-15.jpg · income list','note'=>'Description only; price is not supplied. Job is a practical billing unit, not a transcribed source unit.'];
 }
 foreach (['R-22'=>42000,'R-410a'=>45000,'R-32'=>48000] as $gas=>$price) {
     $items[]=['key'=>'gas-'.strtolower($gas),'kind'=>'gas','name'=>$gas.' Gas Refilling','specification'=>'Per pound (Lb)','unit'=>'Lb','price'=>$price,'category'=>'Refrigerant','source'=>'photo_2026-11-22_15-46-53.jpg; photo_2026-11-22_15-47-03.jpg; quotation PDF page 1'];
@@ -79,7 +79,7 @@ $pdf='No_3320,Air_Con_Installation_Quotation_Update_c0956d25_ec1b_4e31.pdf';
 foreach ([['10','1',2636000],['13','1.5',3061000],['18','2',4815000],['24','2.5',5824000]] as [$model,$hp,$price]) {
     $items[]=['key'=>'equipment-mitsubishi-ms-js'.$model,'kind'=>'equipment','name'=>'MITSUBISHI ELECTRIC MS-JS'.$model.' / MU-JS'.$model,'specification'=>'Non-inverter; R-32 gas; '.$hp.' HP','unit'=>'Set','price'=>$price,'category'=>'Air conditioners','source'=>$pdf.' · page 5 equipment price list'];
 }
-$items[]=['key'=>'service-wall-hacking','kind'=>'service','name'=>'Wall Hacking Work','specification'=>'For PVC pipe','unit'=>'Ft','price'=>6500,'category'=>'Installation works','source'=>$pdf.' · page 2, Living Room line 8','note'=>'The printed rate is malformed as 65,00. Exact rate recovered from 195,000 MMK / 30 Ft = 6,500 MMK/Ft.'];
+$items[]=['key'=>'service-wall-hacking','kind'=>'service','name'=>'Wall Hacking Work','specification'=>'','unit'=>'Ft','price'=>6500,'category'=>'Installation works','source'=>$pdf.' · page 2, Living Room line 8','note'=>'The printed rate is malformed as 65,00. Exact rate recovered from 195,000 MMK / 30 Ft = 6,500 MMK/Ft.'];
 $items[]=['key'=>'material-flare-nut-pair','kind'=>'material','name'=>'Flare Nut Pair','specification'=>'1/4" x 3/8"','unit'=>'No','price'=>12000,'category'=>'Materials & parts','source'=>'photo_2026-11-22_15-47-11.jpg · invoice line 9'];
 
 // Each matrix row contains HP followed by installation, service, removal, reinstallation.

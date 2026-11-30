@@ -33,10 +33,16 @@ try {
             $done = DB::fetchValue('SELECT COUNT(*) FROM migrations WHERE migration=?', [$name]);
             if ($command === 'migrate:status') { echo ($done ? 'YES ' : 'NO  ') . $name . "\n"; continue; }
             if ($done) continue;
-            DB::transaction(function ($pdo) use ($file, $name) {
-                foreach ((require $file)['up'] as $sql) $pdo->exec($sql);
-                DB::statement('INSERT INTO migrations(migration) VALUES(?)', [$name]);
-            });
+            $migration=require $file;
+            $disableForeignKeys=($migration['foreign_keys']??true)===false;
+            if ($disableForeignKeys) DB::connection()->exec('PRAGMA foreign_keys = OFF');
+            try {
+                DB::transaction(function ($pdo) use ($migration, $name) {
+                    foreach ($migration['up'] as $sql) $pdo->exec($sql);
+                    if ($pdo->query('PRAGMA foreign_key_check')->fetch()) throw new RuntimeException('Migration would break database references.');
+                    DB::statement('INSERT INTO migrations(migration) VALUES(?)', [$name]);
+                });
+            } finally { if ($disableForeignKeys) DB::connection()->exec('PRAGMA foreign_keys = ON'); }
             echo "Applied {$name}\n";
         }
         if ($command === 'migrate:fresh' && in_array('--seed', array_slice($argv, 2), true)) {
@@ -50,8 +56,8 @@ try {
         if (!$password) { echo 'Password (at least 10 characters): '; $password = trim(fgets(STDIN)); }
         if (!$username || strlen($password) < 10) throw new RuntimeException('Provide username and a password of at least 10 characters.');
         DB::transaction(function () use ($argv,$username,$password) {
-            $id=DB::insert('users', ['name' => $argv[4] ?? 'Office Administrator', 'username' => $username, 'password' => password_hash($password, PASSWORD_DEFAULT), 'role' => 'office']);
-            \App\Services\Business::audit('created','user',$id,['source'=>'console','username'=>$username,'role'=>'office']);
+            $id=DB::insert('users', ['name' => $argv[4] ?? 'Office Administrator', 'username' => $username, 'password' => password_hash($password, PASSWORD_DEFAULT), 'role' => 'superadmin']);
+            \App\Services\Business::audit('created','user',$id,['source'=>'console','username'=>$username,'role'=>'superadmin']);
         });
         echo "Office account created.\n";
     } elseif ($command === 'db:backup') {
