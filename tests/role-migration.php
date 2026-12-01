@@ -21,3 +21,13 @@ if (DB::fetchValue('SELECT password FROM users WHERE id=?',[$admin])!=='preserve
 if (DB::fetchAll('PRAGMA foreign_key_check') || DB::fetchValue('SELECT assigned_to FROM jobs WHERE id=?',[$job])!==$staff || DB::fetchValue('PRAGMA foreign_keys')!==1) throw new RuntimeException('Account references changed.');
 DB::insert('users',['name'=>'Office staff','username'=>'office','password'=>'private','role'=>'office_staff']);
 echo "Passed populated role migration: account IDs/passwords/status, legacy-role mapping, job/customer/audit references and foreign-key enforcement.\n";
+
+foreach (['008_user_signatures.php','009_remember_logins.php'] as $file) foreach ((require BASE_PATH.'/migrations/'.$file)['up'] as $sql) DB::connection()->exec($sql);
+DB::update('users',$admin,['signature_image'=>'signature-preserved']);
+$definition=require BASE_PATH.'/migrations/010_admin_role.php';
+DB::connection()->exec('PRAGMA foreign_keys = OFF');
+try { DB::transaction(function($pdo) use($definition) {foreach($definition['up'] as $sql)$pdo->exec($sql);if(DB::fetchAll('PRAGMA foreign_key_check'))throw new RuntimeException('Broken Admin role references.');}); }
+finally {DB::connection()->exec('PRAGMA foreign_keys = ON');}
+DB::insert('users',['name'=>'Administrator','username'=>'new-admin','password'=>'private','role'=>'admin']);
+if(DB::fetchValue('SELECT signature_image FROM users WHERE id=?',[$admin])!=='signature-preserved' || DB::fetchAll('PRAGMA foreign_key_check')) throw new RuntimeException('Admin role schema changed account data or references.');
+echo "Passed Admin role schema with populated accounts, signatures, and related records.\n";

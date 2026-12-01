@@ -8,12 +8,12 @@
     "src": "resources/fonts/Tharlon-Regular.ttf"
   },
   "resources/js/app.jsx": {
-    "file": "assets/app-Be_sVk3O.js",
+    "file": "assets/app-DN9vJGVh.js",
     "name": "app",
     "src": "resources/js/app.jsx",
     "isEntry": true,
     "css": [
-      "assets/app-BhJyZ6_N.css"
+      "assets/app-D2nsg3iR.css"
     ],
     "assets": [
       "assets/NotoSansMyanmar-Regular-D8mhhRmj.ttf",

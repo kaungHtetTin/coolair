@@ -61,11 +61,12 @@ Growing-list form fields support typing to search and loading additional results
 
 The login form offers **Remember me for 30 days**. This restores the account after closing the browser using an HttpOnly cookie and a hashed, rotating token. Signing out revokes the current remembered login. Password changes, account disabling, and role changes revoke that account's remembered logins. Leaving the option unchecked uses a browser-session login.
 
-- **Superadmin** has full access, including products, services, pricing, and all account roles.
-- **Office Staff** has office operations, customer/job management, documents, collections, finance, reports, and settings. Products and services are read-only. Document prices and discounts cannot be overridden; configured prices and saved source-document prices are used. Office Staff may create and manage Technician accounts, but cannot modify office accounts or assign elevated roles.
-- **Technician** retains the former Staff permissions: their created/assigned jobs, permitted documents, shared customer lookup, creator-owned customer editing, and their own activity. Finance and management remain unavailable.
+- **Superadmin** has all permissions, including delete, void, reverse, disable, archive, and document revision/replacement.
+- **Admin** can manage customers, jobs, documents, collections, income/expenses, products, services, rates, staff, settings, and reports. Admin cannot delete, void, reverse, disable, archive, cancel jobs, or create/issue same-type document revisions or replacements. Superadmin accounts and role assignment are protected from Admin changes.
+- **Office Staff** can record collections, allocate deposits, and enter income/expenses with supporting files. Related customer, job, and invoice details are read only. Document preparation, staff/catalog/settings management, reports, and reversals are unavailable.
+- **Technician** can create and issue quotations, preliminary invoices, and final invoices for created/assigned jobs, with supporting customer/job setup and creator-owned customer editing. Finance, management, voiding, and document replacement are unavailable.
 
-Migration `007_user_roles.php` upgrades existing Office accounts to Superadmin and Staff accounts to Technician, preserving IDs, credentials, status, and related records. New initial accounts and accounts created by `user:create` are Superadmins. `/office` and `/staff` continue to use the authenticated account role.
+Staff accounts shows the permission summary and allows managers to assign roles. Both server endpoints and UI controls enforce these rules. Migration `010_admin_role.php` adds the Admin role. Run `php bin/console migrate` before using the updated application. New initial accounts and accounts created by `user:create` are Superadmins.
 
 ## First-use workflow
 
@@ -78,7 +79,7 @@ Migration `007_user_roles.php` upgrades existing Office accounts to Superadmin a
 7. Collect installments from a final invoice, or record a job deposit from **Collections**. Allocate deposits to issued invoices of the same job later.
 8. Print customer documents/receipts or download their PDFs.
 
-Issued documents are locked. For an invoice correction, reverse its collections as necessary, void the original invoice with an office account, and issue a replacement. Voiding preserves the record. Reversal records a full correction/refund in this application; it does not send money through a bank or wallet.
+Issued documents are locked. For an invoice correction, reverse its collections as necessary, void the original invoice with a Superadmin account, and issue a replacement. Voiding preserves the record. Reversal records a full correction/refund in this application; it does not send money through a bank or wallet.
 
 ## Finance rules
 
@@ -89,7 +90,7 @@ Issued documents are locked. For an invoice correction, reverse its collections 
 - Effective payments are the collection-income source; they are not duplicated into manual income entries.
 - Other income and expenses are separate records. Reversals remain visible in history but are excluded from effective totals.
 - Net cash movement is collections + other income − expenses. It is not a profit statement or a reconciled bank balance.
-- Staff see jobs they created or are assigned to. Within accessible jobs, they see documents they created or documents on jobs assigned to them. All customers are readable; staff can edit only customers they created. Staff can issue permitted documents and enter custom prices/discounts. Finance remains office-only. **My activity** shows only their operations; office users can inspect company-wide history and filter by username. See [_docs/staff-access-and-history.md](_docs/staff-access-and-history.md).
+- Staff see jobs they created or are assigned to. Within accessible jobs, they see documents they created or documents on jobs assigned to them. All customers are readable; staff can edit only customers they created. Staff can issue permitted documents and enter custom prices/discounts. Finance remains office-only. **My activity** shows only their operations; managers can inspect company-wide history and filter by username. See [_docs/staff-access-and-history.md](_docs/staff-access-and-history.md).
 
 ## Printing and PDF
 

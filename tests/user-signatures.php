@@ -29,7 +29,7 @@ signatureCheck(!str_contains(DB::fetchValue('SELECT group_concat(detail) FROM au
 signatureReject(fn()=>UserSignature::normalize('data:image/svg+xml;base64,PHN2Zy8+'),422);
 signatureReject(fn()=>UserSignature::normalize('data:image/png;base64,'.base64_encode(str_repeat('x',250001))),422);
 $_SESSION=['user_id'=>$office];signatureReject(fn()=>$save($admin,'superadmin','admin',$techSignature),403);signatureReject(fn()=>$call('user-signature',['id'=>$admin]),403);
-$save($technician,'technician','tech',$techSignature);
+signatureReject(fn()=>$save($technician,'technician','tech',$techSignature),403);
 $_SESSION=['user_id'=>$technician];signatureReject(fn()=>$call('user-signature',['id'=>$admin]),403);signatureReject(fn()=>$save($technician,'technician','tech',$techSignature),403);
 $_SESSION=['user_id'=>$admin];
 $resolved=UserSignature::forInvoice(DB::fetch('SELECT * FROM jobs WHERE id=?',[$job]));signatureCheck($resolved['cashier']['src']===$adminSignature && $resolved['technician']['src']===$techSignature,'Correct Superadmin and assigned Technician selected.');

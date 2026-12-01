@@ -78,7 +78,7 @@ export async function checkLocales({browser,page,context,staffPage,origin,quoteI
  assert.equal((await csrf.json()).error,'အကောင့်ဝင်ရောက်ချိန် ကုန်ဆုံးပြီ။ စာမျက်နှာ ပြန်ဖွင့်ပြီး ထပ်ကြိုးစားပါ။');
 
  const paper=await context.newPage();await paper.goto(origin+'print/document/1?lang=my');
- await paper.getByRole('heading',{name:'နောက်ဆုံးငွေတောင်းခံလွှာ',exact:true}).waitFor();
+ await paper.getByText('INV-000001',{exact:true}).waitFor();
  assert(await paper.getByText('ခုနစ်သိန်းလေးသောင်းခုနစ်ရာ ကျပ်တိတိ။',{exact:false}).count());
  await paper.screenshot({path:'tests/artifacts/myanmar-print.png',fullPage:true});await paper.close();
  for(const [path,name,max]of [['document/1','myanmar-invoice',2],[`document/${quoteId}`,'myanmar-quotation',14],['payment/1','myanmar-receipt',2]]){

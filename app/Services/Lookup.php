@@ -22,12 +22,13 @@ final class Lookup
                 if ($activeOnly && $selected==='') $where[]="r.status<>'cancelled'";
                 break;
             case 'catalog':
+                Business::prepareDocuments();
                 $from='catalog r';$columns='r.*';$search="r.name||' '||r.specification||' '||r.category||' '||r.unit";$order='r.name,r.specification,r.id';
                 if (!empty($data['kind'])) { $where[]='r.kind=?';$params[]=Business::text($data,'kind',true,30); }
                 if ($activeOnly && $selected==='') $where[]='r.active=1';
                 break;
             case 'users':
-                Business::office();
+                Business::manager();
                 $from='users r';$columns='r.id,r.name,r.username,r.role,r.active';$search="r.name||' '||r.username";$order='r.name,r.id';
                 if ($activeOnly && $selected==='') $where[]='r.active=1';
                 break;
@@ -71,7 +72,7 @@ final class Lookup
                     // Selection includes exactly the item's rates; no full-matrix dependency is needed.
                     if ($record['kind']==='service') $record['service_rates']=DB::fetchAll('SELECT * FROM service_rates WHERE catalog_id=?',[$record['id']]);
                     break;
-                case 'users': $description=self::join([$record['username'],__(['superadmin'=>'Superadmin','technician'=>'Technician','office_staff'=>'Office Staff'][$record['role']])]);$disabled=$activeOnly && !$record['active'];break;
+                case 'users': $description=self::join([$record['username'],__(['superadmin'=>'Superadmin','admin'=>'Admin','technician'=>'Technician','office_staff'=>'Office Staff'][$record['role']])]);$disabled=$activeOnly && !$record['active'];break;
                 case 'invoices': $label=$record['number'];$description=__('Balance:').' '.number_format($record['balance']).' '.__('MMK').' · '.$record['date'];$disabled=$record['balance']<=0;break;
             }
             $selectedLabel=$label;

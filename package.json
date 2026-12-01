@@ -6,7 +6,9 @@
     "dev": "vite build --watch",
     "build": "vite build",
     "test": "php tests/business.php && php tests/concurrency.php && php tests/catalog-seed.php && php tests/lookups.php && php tests/services.php && php tests/service-reports.php && php tests/proof-images.php && php tests/preliminary-print.php && php tests/staff-scope.php && php tests/roles.php && php tests/user-signatures.php && php tests/role-migration.php && php tests/superadmin-seed.php && php tests/locales.php && php tests/production.php && node tests/production.mjs && node tests/remember-login.mjs",
-    "test:e2e": "node tests/e2e.mjs"
+    "test:e2e": "node tests/e2e.mjs",
+    "test:roles": "php tests/roles.php && node tests/role-access.mjs",
+    "test:reports": "php tests/service-reports.php && node tests/report-charts.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.77.0",
