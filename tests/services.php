@@ -16,6 +16,9 @@ $method=new ReflectionMethod(ApiController::class,'dispatch');$controller=new Ap
 $call=fn($action,$data)=>$method->invoke($controller,$action,$data);
 $id=$call('save-service',['name'=>'Installation'])['id'];
 serviceCheck(DB::fetchValue('SELECT kind FROM catalog WHERE id=?',[$id])==='service','Service created as catalog service.');
+serviceReject(fn()=>$call('save-service',['name'=>'  INSTALLATION  ']),422);
+serviceReject(fn()=>$call('save-catalog',['kind'=>'service','name'=>'installation','unit'=>'Job','active'=>1]),422);
+serviceCheck(DB::fetchValue("SELECT COUNT(*) FROM catalog WHERE kind='service'")===1,'Both creation endpoints reject duplicate service names regardless of billing unit.');
 $call('save-catalog',['id'=>$id,'kind'=>'service','name'=>'Installation','specification'=>'Unwanted pricing notes','unit'=>'Set','price'=>0,'active'=>1]);
 serviceCheck(DB::fetchValue('SELECT specification FROM catalog WHERE id=?',[$id])==='','Service descriptions cannot be added through catalog editing.');
 $options=Lookup::search(['resource'=>'catalog','kind'=>'service'],['id'=>$office,'role'=>'superadmin']);
@@ -55,4 +58,16 @@ serviceCheck(B::document($quote['id'])['title']==='Updated installation','Issued
 serviceCheck(Lookup::search(['resource'=>'catalog','kind'=>'service'],['id'=>$office,'role'=>'superadmin'])['total']===0,'Deleted service excluded from new selections.');
 serviceCheck(DB::fetchValue("SELECT COUNT(*) FROM audit WHERE entity='catalog' AND entity_id=?",[$id])===5,'CRUD actions audited.');
 serviceCheck(DB::fetchValue('PRAGMA integrity_check')==='ok','Database remains valid.');
+
+$first=$call('save-service',['name'=>'Cooling   maintenance'])['id'];
+$second=$call('save-service',['name'=>'Other maintenance'])['id'];
+serviceCheck(DB::fetchValue('SELECT name FROM catalog WHERE id=?',[$first])==='Cooling maintenance','Service names normalize whitespace.');
+serviceReject(fn()=>$call('save-service',['id'=>$second,'name'=>"cooling\tmaintenance"]),422);
+serviceReject(fn()=>$call('save-catalog',['id'=>$second,'kind'=>'service','name'=>'COOLING maintenance','unit'=>'Ft','active'=>1]),422);
+$call('save-service',['id'=>$first,'name'=>'Cooling maintenance']);
+$boot=$call('bootstrap',[]);
+$activeServices=array_values(array_filter($boot['catalog'],fn($row)=>$row['kind']==='service' && $row['active']));
+$lookup=Lookup::search(['resource'=>'catalog','kind'=>'service'],['id'=>$office,'role'=>'superadmin']);
+serviceCheck(count($activeServices)===$lookup['total'],'CRUD and selector expose the same active services.');
+serviceCheck(array_column($activeServices,'id')===array_column(array_column($lookup['rows'],'record'),'id'),'CRUD and selector return the same service identities.');
 echo "Passed service CRUD checks: create, rename, validation, office permissions, deletion, pricing preservation, lookups, and audit.\n";

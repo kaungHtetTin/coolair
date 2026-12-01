@@ -20,6 +20,7 @@ foreach ($data['items'] as $item) {
 }
 $first=$data['items'][0];
 $existing=DB::insert('catalog',['kind'=>$first['kind'],'name'=>$first['name'],'category'=>'Office custom category','specification'=>$first['specification'],'unit'=>$first['unit'],'price'=>29999,'active'=>0]);
+$existingService=DB::insert('catalog',['kind'=>'service','name'=>'Installation Charges','unit'=>'Job','price'=>12345]);
 require BASE_PATH.'/database/seed.php';
 verifySeed((int)DB::fetchValue('SELECT COUNT(*) FROM catalog')===66,'Exact existing item must be adopted, not duplicated.');
 verifySeed((int)DB::fetchValue('SELECT COUNT(*) FROM service_rates')===152,'Every service combination must be seeded.');
@@ -27,6 +28,8 @@ verifySeed((int)DB::fetchValue('SELECT catalog_id FROM catalog_sources WHERE see
 $preserved=DB::fetch('SELECT * FROM catalog WHERE id=?',[$existing]);
 verifySeed($preserved['price']===29999 && $preserved['active']===0 && $preserved['category']==='Office custom category','Existing office values must remain unchanged.');
 $installation=(int)DB::fetchValue('SELECT catalog_id FROM catalog_sources WHERE seed_key=?',['service-installation']);
+verifySeed($installation===$existingService,'Seeding adopts an existing service even when its billing unit differs.');
+verifySeed(DB::fetchValue('SELECT price FROM catalog WHERE id=?',[$installation])===12345,'Adopting a service preserves its configured price.');
 verifySeed(DB::fetchValue("SELECT price FROM service_rates WHERE catalog_id=? AND equipment_type='Split (wall mounted)' AND technology='Inverter' AND hp='1.5'",[$installation])===55000,'Inverter 1.5 HP installation rate.');
 $service=(int)DB::fetchValue('SELECT catalog_id FROM catalog_sources WHERE seed_key=?',['service-servicing']);
 verifySeed(DB::fetchValue("SELECT price FROM service_rates WHERE catalog_id=? AND equipment_type='Floor ceiling (suspended)' AND technology='Inverter' AND hp='5'",[$service])===87000,'Preserve printed 5 HP inverter floor-ceiling servicing rate.');

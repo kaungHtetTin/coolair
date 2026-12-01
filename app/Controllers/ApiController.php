@@ -209,7 +209,7 @@ final class ApiController
                 B::audit('deleted','catalog',$id,['before'=>$old,'after'=>['active'=>0]]);
                 return ['ok'=>true];
             }
-            $name=B::text($data,'name',true,200);
+            $name=B::serviceName(B::text($data,'name',true,200),$id);
             if ($id) DB::update('catalog',$id,['name'=>$name]);
             else $id=DB::insert('catalog',['kind'=>'service','name'=>$name,'unit'=>'Set','price'=>0,'active'=>1]);
             B::audit($old?'updated':'created','catalog',$id,['before'=>$old?['name'=>$old['name']]:null,'after'=>['name'=>$name]]);
@@ -225,7 +225,10 @@ final class ApiController
             $old=$id?DB::fetch('SELECT * FROM catalog WHERE id=?',[$id]):null;
             if (!in_array($kind,['material','equipment','service','gas','transport'],true)) B::fail('Invalid item kind.');
             $row=['kind'=>$kind,'name'=>B::text($data,'name',true,200),'category'=>B::text($data,'category',false,100),'specification'=>B::text($data,'specification'),'unit'=>B::text($data,'unit',true,30),'price'=>B::integer($data['price']??0,0,100000000),'active'=>(int)!empty($data['active'])];
-            if ($kind==='service') $row['specification']='';
+            if ($kind==='service') {
+                $row['specification']='';
+                if ($row['active']) $row['name']=B::serviceName($row['name'],$id);
+            }
             if ($id) DB::update('catalog',$id,$row); else $id=DB::insert('catalog',$row);
             B::audit($old?'updated':'created','catalog',$id,['before'=>$old?array_intersect_key($old,$row):null,'after'=>$row]); return ['id'=>$id];
         });

@@ -11,6 +11,8 @@
  "Choose a PDF, PNG, or JPEG file up to 5 MB.": "5 MB အထိရှိသော PDF၊ PNG သို့မဟုတ် JPEG ဖိုင်ကို ရွေးပါ။",
  "Choose a customer.": "ဖောက်သည် ရွေးပါ။",
  "Choose a service.": "ဝန်ဆောင်မှု ရွေးပါ။",
+ "Choose a service name.": "ဝန်ဆောင်မှုအမည် ထည့်ပါ။",
+ "This service already exists. Edit it instead.": "ဤဝန်ဆောင်မှု ရှိပြီးဖြစ်သည်။ ရှိပြီးသားကို ပြင်ဆင်ပါ။",
  "Choose a valid category.": "မှန်ကန်သော အမျိုးအစားခွဲ ရွေးပါ။",
  "Choose an active payment method.": "အသုံးပြုနိုင်သော ငွေပေးချေမှုနည်းလမ်း ရွေးပါ။",
  "Choose an active staff member.": "အသုံးပြုနိုင်သော ဝန်ထမ်းအကောင့် ရွေးပါ။",

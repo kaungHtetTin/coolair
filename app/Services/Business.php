@@ -17,6 +17,15 @@ final class Business
         if (!is_scalar($value) || !preg_match('/^\d+$/D', (string)$value) || (float)$value > $max || (float)$value < $min) self::fail('Enter a valid whole-number amount within the permitted range.');
         return (int)$value;
     }
+    public static function serviceName(string $name, int $id = 0): string {
+        $normalize=fn(string $value)=>trim(preg_replace('/\s+/u',' ',$value));
+        $name=$normalize($name);
+        if ($name==='') self::fail('Choose a service name.');
+        foreach (DB::fetchAll("SELECT id,name FROM catalog WHERE kind='service' AND active=1 AND id<>?",[$id]) as $service) {
+            if (mb_strtolower($normalize($service['name']))===mb_strtolower($name)) self::fail('This service already exists. Edit it instead.');
+        }
+        return $name;
+    }
     public static function scaled(mixed $value, int $places = 3): int {
         if (!is_scalar($value) || !preg_match('/^\d+(?:\.\d{1,' . $places . '})?$/D', (string)$value)) self::fail('Enter a valid positive decimal with up to ' . $places . ' decimal places.');
         $parts = explode('.', (string)$value);

@@ -8,8 +8,10 @@ $catalogSeedResult=DB::transaction(function () use ($sourceData): array {
     foreach ($sourceData['items'] as $item) {
         $id=DB::fetchValue('SELECT catalog_id FROM catalog_sources WHERE seed_key=?',[$item['key']]);
         if (!$id) {
-            // Adopt an exact existing identity; never overwrite its price or availability.
-            $id=DB::fetchValue('SELECT id FROM catalog WHERE kind=? AND name=? AND specification=? AND unit=? ORDER BY id LIMIT 1',[$item['kind'],$item['name'],$item['specification'],$item['unit']]);
+            // Services are identified by name; billing units do not define another service.
+            $id=$item['kind']==='service'
+                ? DB::fetchValue("SELECT id FROM catalog WHERE kind='service' AND lower(trim(name))=lower(?) ORDER BY active DESC,id LIMIT 1",[$item['name']])
+                : DB::fetchValue('SELECT id FROM catalog WHERE kind=? AND name=? AND specification=? AND unit=? ORDER BY id LIMIT 1',[$item['kind'],$item['name'],$item['specification'],$item['unit']]);
             if ($id) $matched++;
             else {
                 $id=DB::insert('catalog',['kind'=>$item['kind'],'name'=>$item['name'],'category'=>$item['category'],'specification'=>$item['specification'],'unit'=>$item['unit'],'price'=>$item['price'],'active'=>1]);
