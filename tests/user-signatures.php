@@ -43,5 +43,16 @@ foreach (['invoice','preliminary','quotation'] as $type) {
     {preg_match('/<tr class="signature-images"><td[^>]*>(.*?)<\/td>/s',$html,$matches);signatureCheck(isset($matches[1]) && !str_contains($matches[1],'<img'),'Customer signature cell stays blank.');}
     $_GET=['format'=>'pdf'];ob_start();$printer->document((string)$id);$pdf=ob_get_clean();signatureCheck(str_starts_with($pdf,'%PDF-'),'Signed invoice PDF renders successfully.');
 }
+$payment=DB::insert('payments',['number'=>'RCPT-SIGN','job_id'=>$job,'date'=>'2026-12-02','amount'=>7500,'method'=>'Cash','request_key'=>bin2hex(random_bytes(16)),'created_by'=>$office]);
+$_GET=[];ob_start();$printer->receipt((string)$payment);$receipt=ob_get_clean();
+signatureCheck(substr_count($receipt,'class="digital-signature"')===2,'Payment receipts include both saved signatures, even when collected by office staff.');
+signatureCheck(str_contains($receipt,$adminSignature) && str_contains($receipt,$techSignature),'Receipt uses the same saved cashier and assigned technician signatures as invoices.');
+preg_match('/<tr class="signature-images"><td[^>]*>(.*?)<\/td>/s',$receipt,$matches);
+signatureCheck(isset($matches[1]) && !str_contains($matches[1],'<img'),'Receipt customer signature cell stays blank.');
+$_GET=['format'=>'pdf'];ob_start();$printer->receipt((string)$payment);$pdf=ob_get_clean();
+signatureCheck(str_starts_with($pdf,'%PDF-') && preg_match_all('/\/Subtype\s*\/Image\b/',$pdf)>=3,'Receipt PDF embeds the signatures and letterhead.');
+signatureCheck(preg_match_all('/\/Type\s*\/Page\b/',$pdf)===1,'A standard signed receipt fits one page.');
 $save($technician,'technician','tech','');signatureCheck(UserSignature::forInvoice(DB::fetch('SELECT * FROM jobs WHERE id=?',[$job]))['technician']===null,'Signature removal leaves a blank signing space.');
-echo "Passed digital-signature checks: upload/preserve/remove, image limits, role permissions, private payloads/history, assigned technician, blank customer, quotation/preliminary/final-invoice HTML and PDF.\n";
+$_GET=[];ob_start();$printer->receipt((string)$payment);$receipt=ob_get_clean();
+signatureCheck(substr_count($receipt,'class="digital-signature"')===1,'A missing technician signature does not substitute another user on receipts.');
+echo "Passed digital-signature checks: upload/preserve/remove, image limits, role permissions, private payloads/history, assigned technician, blank customer, documents and payment receipts in HTML and PDF.\n";

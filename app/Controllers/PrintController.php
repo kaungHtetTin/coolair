@@ -14,7 +14,7 @@ final class PrintController
             $record=$kind==='document'?B::document($id):B::payment($id);
             $company=$kind==='document'?$record['company']:B::settings();
             $job=B::job($record['job_id']);
-            $signatures=$kind==='document'?\App\Services\UserSignature::forInvoice($job):[];
+            $signatures=\App\Services\UserSignature::forInvoice($job);
             $isPdf=($_GET['format']??'')==='pdf';
             ob_start(); require BASE_PATH.'/app/Views/print.php'; $html=ob_get_clean();
             if ($isPdf) {
