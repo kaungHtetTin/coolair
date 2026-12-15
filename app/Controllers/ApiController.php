@@ -59,6 +59,17 @@ final class ApiController
             return ['user'=>B::user(),'csrf'=>Csrf::token()];
         }
         $u=B::user();
+        if ($action==='package') return \App\Services\Packages::find(B::integer($data['id']??0,1));
+        if ($action==='package-lines') return \App\Services\Packages::find(B::integer($data['id']??0,1),true);
+        if ($action==='save-package' || $action==='package-availability') {
+            $this->post();
+            return $action==='save-package'?\App\Services\Packages::save($data):\App\Services\Packages::availability($data);
+        }
+        if ($action==='import-catalog') {
+            B::manager();
+            $this->post();
+            return \App\Services\CatalogImport::upload($_FILES['file']??[], $data);
+        }
         if (in_array($action,['reports','record-export','save-settings','save-category','save-method','save-user','user-signature','save-catalog','save-rate','save-service'],true)) B::manager();
         if (in_array($action,['delete-service','reverse-payment','reverse-ledger'],true)) B::superadmin();
         if (in_array($action,['payment','ledger-files','reports','collect','allocate','reverse-payment','save-ledger','reverse-ledger'],true)) B::office();

@@ -4,7 +4,7 @@ The production URL is **https://coolair.k2studioapp.com/**. The repository inclu
 
 ## Server requirements and document root
 
-Use PHP 8.2 or newer with PDO SQLite, BCMath, fileinfo, mbstring, GD, DOM and sessions. Install the locked Composer dependencies. The deployed application needs persistent local storage for SQLite, uploads, PDF temporary files and logs; it is a single-server installation. Node/npm is needed only where frontend assets are built.
+Use PHP 8.2 or newer with PDO SQLite, BCMath, fileinfo, mbstring, GD, DOM/XML, XMLReader/XMLWriter, ZIP and sessions. Install the locked Composer dependencies, including PhpSpreadsheet for Excel imports. The deployed application needs persistent local storage for SQLite, uploads, PDF temporary files and logs; it is a single-server installation. Node/npm is needed only where frontend assets are built.
 
 Prefer a domain document root pointing to the project's **public/** directory. The rest of the project should sit outside that public document root. Enable rewrite rules and `.htaccess` overrides. If the hosting account instead places the complete project in its domain web root, retain **both** supplied `.htaccess` files: the root file routes requests into `public/` and denies private application/storage/development paths; `public/.htaccess` handles application routes and blocks private file extensions. Keep the visible app URL at the domain root, not `/public/`.
 

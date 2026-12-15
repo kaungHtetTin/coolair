@@ -3,7 +3,7 @@ export const isManager=user=>['superadmin','admin'].includes(user.role);
 export const isSuperadmin=user=>user.role==='superadmin';
 export const canPrepareDocuments=user=>['superadmin','admin','technician'].includes(user.role);
 export const canAccessPage=(user,page)=>{
-  if(['catalog','rates','users','settings','reports'].includes(page))return isManager(user);
+  if(['catalog','rates','packages','users','settings','reports'].includes(page))return isManager(user);
   if(['payments','payment','ledger'].includes(page))return isOffice(user);
   if(['new','edit','convert'].includes(page))return canPrepareDocuments(user);
   return true;

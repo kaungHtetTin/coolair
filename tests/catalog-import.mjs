@@ -1,0 +1,58 @@
+import {chromium} from '@playwright/test';
+import {spawn,execFileSync} from 'node:child_process';
+import {mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import assert from 'node:assert/strict';
+
+mkdirSync('tests/artifacts',{recursive:true});
+const env={...process.env,DB_PATH:resolve(`tests/artifacts/import-${Date.now()}.sqlite`),APP_ENV:'local',APP_URL:'',APP_DEBUG:'false',APP_REQUIRE_HTTPS:'false',SESSION_SECURE_COOKIE:'false',SEED_SUPERADMIN:'true',SEED_SUPERADMIN_USERNAME:'admin',SEED_SUPERADMIN_PASSWORD:'ImportTest123!'};
+execFileSync('php',['bin/console','migrate'],{env});execFileSync('php',['bin/console','db:seed'],{env});
+const origin='http://127.0.0.1:8097/';
+const server=spawn('php',['-S','127.0.0.1:8097','-t','public','public/router.php'],{env,stdio:'ignore'});
+let browser;
+try {
+  let ready=false;
+  for(let i=0;i<50;i++){try{if((await fetch(origin+'api/session')).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,100));}
+  assert(ready,'Test server started');
+  browser=await chromium.launch({headless:true,...(process.platform==='win32'?{channel:'msedge'}:{})});
+  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(10000);
+  await page.goto(origin);
+  await page.getByLabel('Username',{exact:true}).fill('admin');await page.getByLabel('Password',{exact:true}).fill('ImportTest123!');
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+  await page.getByRole('navigation').getByRole('button',{name:'Products & services',exact:true}).click();
+  await page.getByRole('button',{name:'Import Excel / CSV',exact:true}).click();
+  let dialog=page.getByRole('dialog');
+  assert(await dialog.getByRole('button',{name:'Import records',exact:true}).isDisabled());
+  assert((await dialog.getByRole('link',{name:'Download CSV template'}).getAttribute('href')).includes('name'));
+  const file=body=>({name:'catalog.csv',mimeType:'text/csv',buffer:Buffer.from(body)});
+  await dialog.getByLabel('Excel or CSV file',{exact:true}).setInputFiles(file('name,kind,price\nBrowser product,equipment,-1\n'));
+  await dialog.getByRole('button',{name:'Preview file',exact:true}).click();
+  await dialog.getByText('Nothing was imported. Correct these rows and preview again.',{exact:true}).waitFor();
+  assert(await dialog.getByRole('button',{name:'Import records',exact:true}).isDisabled());
+  await dialog.getByLabel('Excel or CSV file',{exact:true}).setInputFiles(file('name,kind,price\nBrowser product,equipment,25000\nBrowser import service,service,0\n'));
+  await dialog.getByRole('button',{name:'Preview file',exact:true}).click();
+  await dialog.getByText('2 ready to import. 0 duplicates skipped.',{exact:true}).waitFor();
+  await page.screenshot({path:'tests/artifacts/catalog-import-preview.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Import dialog fits mobile');
+  await page.screenshot({path:'tests/artifacts/catalog-import-mobile.png',fullPage:true});
+  await page.setViewportSize({width:1440,height:1000});
+  await dialog.getByRole('button',{name:'Import records',exact:true}).click();
+  await dialog.waitFor({state:'hidden'});
+  await page.getByLabel('Search records',{exact:true}).fill('Browser product');
+  await page.getByRole('cell',{name:'Browser product',exact:true}).waitFor();
+  await page.getByRole('navigation').getByRole('button',{name:'Services',exact:true}).click();
+  await page.getByRole('button',{name:'Import Excel / CSV',exact:true}).click();dialog=page.getByRole('dialog');
+  await dialog.getByLabel('Excel or CSV file',{exact:true}).setInputFiles(file('name\nBrowser import service\nBrowser cleaning\n'));
+  await dialog.getByRole('button',{name:'Preview file',exact:true}).click();await dialog.getByText('1 ready to import. 1 duplicates skipped.',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Import records',exact:true}).click();await dialog.waitFor({state:'hidden'});
+  await page.getByLabel('Search records',{exact:true}).fill('Browser cleaning');await page.getByRole('cell',{name:'Browser cleaning',exact:true}).waitFor();
+  const session=await(await context.request.get(origin+'api/session')).json();
+  const csrfFail=await context.request.post(origin+'api/import-catalog',{multipart:{scope:'catalog',mode:'preview',file:file('name\nUnauthorized\n')}});
+  assert.equal(csrfFail.status(),419);
+  const retry=await context.request.post(origin+'api/import-catalog',{headers:{'X-CSRF-Token':session.csrf},multipart:{scope:'services',mode:'import',file:file('name\nBrowser cleaning\n')}});
+  const result=await retry.json();assert.equal(retry.status(),200,JSON.stringify(result));assert.equal(result.imported,0);assert.equal(result.skipped,1);
+  assert.deepEqual(errors,[]);
+  console.log('Passed browser import flow: upload, invalid rows, preview, mobile layout, catalog and services save, duplicate retry, CSRF.');
+} finally {await browser?.close();server.kill();}

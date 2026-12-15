@@ -4,6 +4,12 @@
         "ext-pdo_sqlite": "*",
         "ext-bcmath": "*",
         "ext-fileinfo": "*",
-        "mpdf/mpdf": "^8.3.1"
+        "mpdf/mpdf": "^8.3.1",
+        "phpoffice/phpspreadsheet": "^5.12"
+    },
+    "config": {
+        "platform": {
+            "php": "8.2.0"
+        }
     }
 }

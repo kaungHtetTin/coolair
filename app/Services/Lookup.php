@@ -13,6 +13,11 @@ final class Lookup
         $where=[];$params=[];$value='r.id';$activeOnly=(string)($data['active_only']??'1')!=='0';
         $staff=!Business::isOffice($user);$uid=(int)$user['id'];
         switch ($resource) {
+            case 'packages':
+                if (empty($data['manage'])) Business::prepareDocuments(); else Business::manager();
+                $from='packages r';$columns='r.*,(SELECT COUNT(*) FROM package_items p WHERE p.package_id=r.id) item_count';$search="r.name||' '||r.description";$order='r.name,r.id';
+                if (empty($data['manage']) || $activeOnly) $where[]='r.active=1';
+                break;
             case 'customers':
                 $from='customers r';$columns='r.*';$search="r.name||' '||r.phone||' '||r.address";$order='r.name,r.id';
                 break;
@@ -65,6 +70,7 @@ final class Lookup
         foreach ($records as $record) {
             $label=$record['name']??'';$description='';$disabled=false;
             switch ($resource) {
+                case 'packages': $description=$record['description'];$disabled=!$record['active'];break;
                 case 'customers': $description=self::join([$record['phone'],$record['address']]); break;
                 case 'jobs': $label='JOB-'.str_pad((string)$record['id'],6,'0',STR_PAD_LEFT).' · '.$record['title'];$description=self::join([$record['customer_name'],$record['customer_phone'],$record['address']]);$disabled=$activeOnly && $record['status']==='cancelled';break;
                 case 'catalog':

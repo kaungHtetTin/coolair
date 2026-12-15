@@ -19,7 +19,7 @@ An online operations application for an air-conditioning service business. PHP, 
 
 ## Requirements
 
-- PHP 8.2+ with PDO SQLite, BCMath, mbstring, GD, DOM/XML, fileinfo, and the standard session/JSON extensions.
+- PHP 8.2+ with PDO SQLite, BCMath, mbstring, GD, DOM/XML, XMLReader/XMLWriter, ZIP, fileinfo, and the standard session/JSON extensions.
 - Composer for mPDF and its dependencies.
 - Node.js 22.12+ and npm for building frontend assets.
 - A writable persistent local filesystem for the SQLite database and private attachments.
@@ -54,6 +54,16 @@ Enter a password of at least 10 characters when prompted. A password argument is
 With XAMPP Apache, open http://localhost/cool-air-solution/public/. Enable `mod_rewrite`. A production virtual host should point directly to `public/`. Both `/office` and `/staff` open the shared application; the authenticated role determines available screens and data.
 
 Use `npm run dev` to watch/rebuild assets while editing, then refresh the PHP page. No separate Vite server is needed.
+
+Admins and Superadmins can import catalog records from **Products & services → Import Excel / CSV**, or service names from **Services → Import Excel / CSV**. Download the CSV template, fill it in using Excel, and upload `.xlsx`, `.xls`, or UTF-8 `.csv`. Preview the file, correct any reported row errors, then select **Import records**. Limits are 2 MB, 5,000 data rows and the first worksheet only. CSV files may use commas, semicolons or tabs.
+
+Catalog headers are `name,kind,category,specification,unit,price`; only `name` is required. Types are `material` (the default), `equipment`, `service`, `gas`, and `transport`. Units default to `No` for products and `Job` for services. Prices default to zero and must be whole MMK between 0 and 100,000,000. The Services template uses just `name`. Service specifications are ignored; equipment-specific service pricing remains on the Service pricing page. Use plain values instead of formulas.
+
+Imports create active records and audit each addition. Existing records, including archived records, are preserved. Duplicates are matched without case or whitespace differences by type/name/unit/specification for products and by name for services; duplicates within the file are also skipped. Any invalid row blocks the whole import. Run `php tests/catalog-import.php` and `node tests/catalog-import.mjs` to verify parsing, permissions, atomic saves and the browser flow using isolated test databases.
+
+Use **Management → Packages → Add package** to create a reusable bundle of catalog items, quantities, descriptions, units and fixed rates. Admins and Superadmins can create and edit packages; Superadmins can archive or restore them. Each package supports up to 250 items and records an audit trail. Package rates remain as configured until edited, even when catalog prices change.
+
+In a new or editable **Final invoice**, choose a **Package** and click **Add package items**. Its items become normal editable invoice charges. Entered charges and linked source lines are retained; an untouched initial blank charge is replaced. Package additions respect the invoice's 250-charge limit. Technicians can select active packages for their permitted invoices. Packages containing archived catalog items cannot be added until an administrator updates them. Changing or archiving a package leaves saved invoice charges intact. Run `php bin/console migrate` when deploying this feature, and `npm run test:packages` to verify package management and invoice expansion in an isolated database.
 
 Growing-list form fields support typing to search and loading additional results without stretching the input. They match ordinary input dimensions in compact, comfortable, and mobile layouts. See [_docs/form-selectors.md](_docs/form-selectors.md) for the reusable component and updated fields.
 

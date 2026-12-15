@@ -17,7 +17,8 @@ export async function api(action, data, method, options={}) {
   if (verb==='POST' && !navigator.onLine) throw new Error("Reconnect to the internet before saving. No offline transactions are queued.");
   const query = verb === 'GET' && data ? `?${new URLSearchParams(data)}` : '';
   let response;
-  try { response = await fetch(url(`api/${action}${query}`), { method:verb, credentials:'same-origin', cache:'no-store', signal:options.signal, headers: { 'Content-Type':'application/json', 'X-CSRF-Token':csrf, 'X-App-Locale':locale() }, ...(verb==='POST'?{body:JSON.stringify(data || {})}:{}) }); }
+  const multipart=data instanceof FormData;
+  try { response = await fetch(url(`api/${action}${query}`), { method:verb, credentials:'same-origin', cache:'no-store', signal:options.signal, headers: { ...(!multipart?{'Content-Type':'application/json'}:{}), 'X-CSRF-Token':csrf, 'X-App-Locale':locale() }, ...(verb==='POST'?{body:multipart?data:JSON.stringify(data || {})}:{}) }); }
   catch (e) { if(e.name==='AbortError')throw e; throw new Error("Connection lost. Reconnect and check whether your last action was saved before retrying."); }
   let result; try { result = await response.json(); } catch { throw new Error("The server returned an unexpected response. Please check the installation."); }
   if (!response.ok) { if (response.status===401 && action!=='login') window.dispatchEvent(new Event('session-expired')); throw new Error(result.error_source || result.error || tr("Request failed.")); }
