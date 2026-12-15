@@ -52,11 +52,33 @@ try {
   await page.locator('.page-head').getByRole('button',{name:'Save draft',exact:true}).click();
   await page.getByRole('heading',{name:'INV-000001',exact:true}).waitFor();
   let invoice=await(await context.request.get(origin+'api/document?id=1')).json();assert.equal(invoice.total,36000);assert.equal(invoice.lines.length,3);assert.equal(invoice.lines[0].quantity_input,'3');
+  for (const [type,heading] of [['quotation','New quotation'],['preliminary','New preliminary invoice']]) {
+    await page.goto(origin+'#new/'+type+'?job='+job.id);
+    await page.getByRole('heading',{name:heading,exact:true}).waitFor();
+    await choose(page,'Service','Package Test Service');
+    await choose(page,'Package','Split installation bundle');await page.getByRole('button',{name:'Add package items',exact:true}).click();
+    await page.locator('.line-editor').nth(1).waitFor();
+    assert.equal(await page.locator('.line-editor').count(),2,type+' replaces untouched starter row');
+    assert.equal(await page.locator('.line-editor').nth(0).getByLabel('Quantity',{exact:true}).inputValue(),'2.5');
+    await page.locator('.line-editor').nth(0).getByLabel('Quantity',{exact:true}).fill('3');
+    await choose(page,'Package','Split installation bundle');await page.getByRole('button',{name:'Add package items',exact:true}).click();
+    await page.locator('.line-editor').nth(3).waitFor();
+    assert.equal(await page.locator('.line-editor').count(),4,type+' preserves existing charges when adding another package');
+    await page.locator('.page-head').getByRole('button',{name:'Save draft',exact:true}).click();
+    await page.getByRole('button',{name:'Edit draft',exact:true}).waitFor();
+    const documentId=page.url().split('#document/')[1];
+    const saved=await(await context.request.get(origin+'api/document?id='+documentId)).json();
+    assert.equal(saved.type,type);assert.equal(saved.total,67500);assert.equal(saved.lines.length,4);assert.equal(saved.lines[0].quantity_input,'3');
+    await page.getByRole('button',{name:'Edit draft',exact:true}).click();
+    await page.getByRole('heading',{name:'Edit '+(type==='preliminary'?'preliminary invoice':type),exact:true}).waitFor();
+    assert.equal(await page.locator('.line-editor').count(),4,type+' reopens saved package charges');
+    await page.getByRole('combobox',{name:'Package',exact:true}).waitFor();
+  }
   const updatedItems=[{catalog_id:pipe.id,description:'Changed pipe',unit:'Ft',quantity:'1',rate:9000}];await post('save-package',{id:packageId,name:'Changed bundle',items:updatedItems});
   invoice=await(await context.request.get(origin+'api/document?id=1')).json();assert.equal(invoice.total,36000,'Package edits preserve saved invoice');assert.equal(invoice.lines[0].rate,5000);
   await page.goto(origin+'#packages');await page.getByRole('button',{name:'Archive package',exact:true}).click();dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:'Confirm',exact:true}).click();await dialog.waitFor({state:'hidden'});
   const unavailable=await context.request.get(origin+'api/package-lines?id='+packageId);assert.equal(unavailable.status(),404);
   await page.getByRole('button',{name:'Restore package',exact:true}).click();dialog=page.getByRole('dialog');await dialog.getByRole('button',{name:'Confirm',exact:true}).click();await dialog.waitFor({state:'hidden'});
   assert.deepEqual(errors,[]);
-  console.log('Passed package browser flow: create/edit, quantities, mobile layout, invoice expansion, manual charges, snapshots, archive and restore.');
+  console.log('Passed package browser flow: create/edit, quantities, mobile layout, invoice/quotation/preliminary expansion, repeated insertion, saved drafts, manual charges, snapshots, archive and restore.');
 } finally {await browser?.close();server.kill();}
